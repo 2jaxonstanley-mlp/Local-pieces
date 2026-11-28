@@ -68,6 +68,7 @@ class Chess {
     this.history = [];
     this.secretQueen = { [WHITE]: -1, [BLACK]: -1 }; // square of secret queen (still disguised)
     this.revealed = { [WHITE]: false, [BLACK]: false };
+    this.hideAtk = false;   // online Secret Queen: a disguised queen does not attack (so check is something both browsers can work out) until it is revealed
     this.mode = 'basic'; // 'basic' | 'secret' | 'snail' | 'gamble' | 'royale'
     this.snW = -1;       // Immortal Snail: square of White's snail (it hunts White's king), -1 when there are no snails
     this.snB = -1;       // ... and of Black's snail (it hunts Black's king)
@@ -280,7 +281,7 @@ class Chess {
           const c = this.colorOf(p);
           if (c === byColor) {
             if (t === BISHOP || t === QUEEN) return true;
-            if (this.mode === 'secret' && this.secretQueen[byColor] === s && !this.revealed[byColor]) return true;
+            if (this.mode === 'secret' && !this.hideAtk && this.secretQueen[byColor] === s && !this.revealed[byColor]) return true;
           }
           break;
         }
@@ -299,7 +300,7 @@ class Chess {
           const c = this.colorOf(p);
           if (c === byColor) {
             if (t === ROOK || t === QUEEN) return true;
-            if (this.mode === 'secret' && this.secretQueen[byColor] === s && !this.revealed[byColor]) return true;
+            if (this.mode === 'secret' && !this.hideAtk && this.secretQueen[byColor] === s && !this.revealed[byColor]) return true;
           }
           break;
         }

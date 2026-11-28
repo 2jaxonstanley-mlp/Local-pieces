@@ -9,6 +9,15 @@
   const LP = (window.LP = window.LP || {});
   LP.UPDATES = {
     log: [
+    { id: 'u38', date: '2026-11-28', title: 'Version 2.01: online Secret Queen, Snail, Gamblite and Chess Royale', items: [
+      'Secret Queen, Immortal Snail, Gamblite and Chess Royale can now be played online: Play, Online, then Create, Join or Open games',
+      'These online games are unrated (no Elo or leaderboard change) but they show up in your History and Stats',
+      'Secret Queen: you pick your secret piece on your own device, the other player never sees it until you reveal it. Online, a hidden queen only gives check once it has been revealed',
+      'Gamblite: the server rolls who moves next, so nobody can cheat the dice',
+      'Variants is tidier: Chess rules (Chess960 and friends), Special modes (Secret Queen and the rest) and an empty Custom armies drop-down for later',
+      'Fixed: online time-outs are now decided by the server, so nobody loses on time (or both "win") because of a laggy clock',
+      'Guess Who and Air Hockey online are still coming',
+    ] },
     { id: 'u37', date: '2026-11-28', title: 'One Play popup for every gamemode', items: [
       'Every gamemode now opens the same Local / Online / Bot popup, just like Classic',
       'Bot asks 1 player or 0 players (two computers) for modes that support it, and goes straight to the computer list otherwise',

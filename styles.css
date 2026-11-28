@@ -2807,3 +2807,15 @@ details.log-old > summary::after { content: '\25BE'; margin-left: auto; opacity:
 /* ---- v101: mini boards wear the equipped picture pieces */
 .mb b[data-pk="sheet"] { display: block; width: 94%; height: 94%; color: transparent; text-shadow: none; background-image: var(--sheet); background-repeat: no-repeat; background-size: 1200% 100%; background-position: var(--px, 0%) 50%; filter: drop-shadow(0 1px 1px rgba(0,0,0,.35)); }
 .mb b[data-pk="sheet"][data-px="1"] { image-rendering: pixelated; }
+
+/* ---- v2.01: Variants drop-downs */
+.m2-pane[data-pane="variants"] > .modes { display: flex; flex-direction: column; gap: .7rem; }
+.m2-grp { border: 1px solid var(--line-2); border-radius: 16px; background: var(--panel); overflow: hidden; }
+.m2-gh { display: flex; align-items: center; justify-content: space-between; gap: .8rem; width: 100%; padding: .85rem 1rem; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.m2-gh b { display: block; font-size: 1.05rem; }
+.m2-gh small { display: block; color: var(--muted); font-size: .8rem; margin-top: .1rem; }
+.m2-gh svg { flex: none; transition: transform .2s ease; }
+.m2-grp.open .m2-gh svg { transform: rotate(180deg); }
+.m2-gb { display: none; padding: 0 .7rem .8rem; }
+.m2-grp.open .m2-gb { display: block; }
+.m2-gb .m2-empty { margin: .2rem .3rem .4rem; }

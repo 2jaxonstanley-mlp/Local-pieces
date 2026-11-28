@@ -43,7 +43,7 @@
   /** Online is not built for this gamemode yet. */
   function soon(name, back) {
     LP.openSheet(`<h2>${esc(name)} online<span class="sub">Coming soon</span></h2>
-      <p class="note">Playing ${esc(name)} against a real player online is not ready yet. Chess960, 3-Check, King of the Hill, Atomic, Horde, Racing Kings and Custom position already work online.</p>
+      <p class="note">Playing ${esc(name)} against a real player online is not ready yet. Chess960, 3-Check, King of the Hill, Atomic, Horde, Racing Kings, Custom position, Secret Queen, Immortal Snail, Gamblite and Chess Royale already work online.</p>
       <div class="row"><button class="btn" id="so-b">Back</button><button class="btn primary" id="so-x">OK</button></div>`, true);
     $('#so-b').onclick = back;
     $('#so-x').onclick = LP.closeSheet;
@@ -57,7 +57,7 @@
       title: CHESS[m], sub: card ? card.textContent : '', zero: true,
       local: () => LP.variantPlay('local', m),
       bot: (n) => LP.variantPlay(n === 0 ? 'zero' : 'bot', m),
-      online: (back) => soon(CHESS[m], back),
+      online: (back) => (m === 'guess' ? soon(CHESS[m], back) : LP.onlineVariant(m)),
     });
   }
   function openHockey() {
@@ -99,6 +99,39 @@
     }
   }
   cards();
+
+  /* ---------------------------------------------------------------- Variants: three drop-downs */
+  const GKEY = 'localPieces.variantGroups';
+  let open = {};
+  try { open = JSON.parse(localStorage.getItem(GKEY)) || {}; } catch (e) { open = {}; }
+  const GROUPS = [
+    { id: 'rules', name: 'Chess rules', sub: 'Chess960, 3-Check, Atomic and more', pick: (b) => !!b.dataset.vm },
+    { id: 'special', name: 'Special modes', sub: 'Secret Queen, Snail, Gamblite, Guess Who, Royale, Air Hockey', pick: (b) => ['secret', 'snail', 'gamble', 'guess', 'royale', 'hockey'].includes(b.dataset.mode) },
+    { id: 'armies', name: 'Custom armies', sub: 'Your own pieces against a bot', pick: () => false, empty: 'No armies yet. This is where playing with your own custom pieces against a bot will go.' },
+  ];
+  function groups() {
+    const pane = $('.m2-pane[data-pane="variants"]');
+    const grid = pane && $('.modes', pane);
+    if (!grid || grid.dataset.grouped) return;
+    grid.dataset.grouped = '1';
+    const cardsAll = [...grid.querySelectorAll('.mode')];
+    GROUPS.forEach((g) => {
+      const box = document.createElement('section');
+      box.className = 'm2-grp' + (open[g.id] ? ' open' : '');
+      box.innerHTML = `<button type="button" class="m2-gh" aria-expanded="${open[g.id] ? 'true' : 'false'}"><span><b>${esc(g.name)}</b><small>${esc(g.sub)}</small></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="m2-gb"><div class="modes m2-grid"></div></div>`;
+      const body = $('.modes', box);
+      const mine = cardsAll.filter((b) => g.pick(b));
+      mine.forEach((b) => body.appendChild(b));
+      if (g.empty) body.innerHTML = `<p class="m2-empty">${esc(g.empty)}</p>`;
+      $('.m2-gh', box).onclick = () => {
+        const on = !box.classList.contains('open');
+        box.classList.toggle('open', on); $('.m2-gh', box).setAttribute('aria-expanded', on ? 'true' : 'false');
+        open[g.id] = on; try { localStorage.setItem(GKEY, JSON.stringify(open)); } catch (e) { /* ignore */ }
+      };
+      grid.appendChild(box);
+    });
+  }
+  groups();
 
   // captured before the cards' own click handlers so the popup replaces the old flows
   document.addEventListener('click', (e) => {

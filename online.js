@@ -22,7 +22,11 @@
   const TIMES = [[10, 0, 'Super Bullet (10.1s + 0.1s)'], [60, 0, '1 minute'], [180, 1, '3 minutes + 1'], [300, 0, '5 minutes'], [600, 0, '10 minutes']];
   const esc = (t) => LP.esc(String(t == null ? '' : t));
   const rnd = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => (b % 36).toString(36)).join('');
-  const vName = (v) => { const x = (window.Chess && Chess.VARIANTS || []).find((y) => y[0] === v); return x ? x[1] : ''; };
+  /** The modes with their own rules that can be played online (unrated: the server only passes the moves along, both browsers check them). */
+  const OVM = [['secret', 'Secret Queen', 'Each side secretly picks a piece that can move like a queen. Unrated.'], ['snail', 'Immortal Snail', 'Two snails crawl towards the kings. Unrated.'],
+    ['gamble', 'Gamblite Chess', 'Each turn is a dice roll. Take the king to win. Unrated.'], ['royale', 'Chess Royale', 'Spawn your army with elixir. Unrated.']];
+  const vInfo = (v) => (window.Chess && Chess.VARIANTS || []).find((y) => y[0] === v) || OVM.find((y) => y[0] === v) || [v, 'Custom gamemode', ''];
+  const vName = (v) => { const x = vInfo(v); return x && x[1] !== 'Custom gamemode' ? x[1] : ''; };
   const label = (mode, base, inc, vm) => (vm ? vName(vm) + ' · ' : '') + labelT(mode, base, inc);
   const labelT = (mode, base, inc) => (mode === 'timed' && base === 10 ? 'Super Bullet (10.1s + 0.1s)' : mode === 'timed' ? (base % 60 === 0 ? base / 60 + ' min' : base + ' s') + (inc ? ' + ' + inc : '') : 'Unlimited');
 
@@ -275,7 +279,7 @@
     LP.openSheet('<h2>Open games<span class="sub">Looking…</span></h2>', true);
     const r = await get({ a: 'list' });
     if (!r || !r.games) { failSheet(r && r.error, () => home()); return; }
-    r.games = r.games.filter((g) => (home === customMain) === !!g.vm);   // the Custom menu lists custom gamemodes, the Online menu the normal games
+    r.games = r.games.filter((g) => fixedVm ? g.vm === fixedVm : (home === customMain) === !!g.vm);   // the Custom menu lists custom gamemodes, the Online menu the normal games
     LP.openSheet(`<h2>Open games<span class="sub">${r.games.length ? 'Tap one to join.' : 'Nobody is waiting right now.'}</span></h2>
       <div class="stack">
         ${r.games.map((g) => `<button class="btn big ol-game" data-id="${esc(g.id)}">${avOf(g.pfs, g.name)}<span class="ol-gt"><b>${esc(g.name)}</b><small>${esc(label(g.mode, g.base, g.inc, g.vm))}</small></span>${g.vm ? '' : `<span class="ol-elo">${g.elo || 'new'}<small>Elo</small></span>`}</button>`).join('')}
@@ -444,11 +448,24 @@
       const ply = net.n;
       net.n++;
       post({ a: 'move', id: net.id, tok: net.tok, ply, mv: uci, clocks }).then((r) => {
-        if (r && r.error && net) LP.chessOnline.toast('Move not saved: ' + r.error);
+        if (r && r.error === 'Out of time' && net) { LP.chessOnline.toast('Out of time'); LP.chessOnline.claim && LP.chessOnline.claim(); }
+        else if (r && r.error && net) LP.chessOnline.toast('Move not saved: ' + r.error);
+        else if (r && r.nx && net && LP.chessOnline.next) LP.chessOnline.next(r.nx, ply);   // Gamblite: the server rolled who moves next
+      });
+    },
+    /** A clock reached zero on this screen. The server decides: it ends the game (and every screen hears it from the poll), or says how much time is really left. */
+    claimTimeout(bare) {
+      if (!net || net.over) return;
+      const my = net;
+      rawPost({ a: 'end', id: my.id, tok: my.tok, reason: 'timeout', mat: !!bare }).catch(() => null).then((r) => {   // straight to the server, no retries: the answer tells the clock what to do and this is asked again in 1.5s if needed
+        if (net !== my || !r) return;
+        if (r.error && r.left != null) LP.chessOnline.fix(r.turn, r.left);   // too early: the clock was a little fast
+        else if (r.ok) schedule(0);   // the server ended it: fetch the result now
       });
     },
     report(result, type) {
       if (!net || net.over) return;
+      if (type === 'time') return;   // a time-out is never reported by a screen's own clock: see claimTimeout
       net.over = true;
       const reason = type === 'time' ? 'timeout' : type === 'vdraw' ? 'variant' : type;
       post({ a: 'end', id: net.id, tok: net.tok, result, reason }, 6);
@@ -499,7 +516,7 @@
     home = () => variantOnline(vm);
     if (!url()) { mainSheet(); return; }
     get({ a: 'ping' });
-    const v = Chess.VARIANTS.find((x) => x[0] === vm);
+    const v = vInfo(vm);
     LP.openSheet(`<h2>${esc(v[1])} online<span class="sub">${esc(v[2])}</span></h2>
       <div class="stack">
         <button class="btn big primary" id="vo-new">Create a game</button>
@@ -530,7 +547,7 @@
 
   /** Settings of a gamemode (a Chess960 number, the number of checks, a FEN), then the clock and who can join. */
   function customParams(vm, vp, err) {
-    const v = Chess.VARIANTS.find((x) => x[0] === vm);
+    const v = vInfo(vm);
     const fin = (a, b) => (pcb ? pcb(a, b) : customFinal(a, b));
     if (vm !== 'c960' && vm !== '3check' && vm !== 'fen') { fin(vm, ''); return; }
     const body = vm === 'c960' ? `<p class="note">Pick a start position from 0 to 959, or leave it empty for a random one. 518 is the normal chess setup.</p>
@@ -564,7 +581,7 @@
   let cClock = 0;   // index into CLOCKS: the clock chosen on the last game screen
   const CLOCKS = [[0, 0, 'Unlimited'], [10, 0, 'Super Bullet'], [60, 0, '1 min'], [180, 1, '3 + 1'], [300, 0, '5 min'], [600, 0, '10 min']];
   function customFinal(vm, vp) {
-    const v = Chess.VARIANTS.find((x) => x[0] === vm);
+    const v = vInfo(vm);
     LP.openSheet(`<h2>${esc(v[1])}<span class="sub">Clock and who can join.</span></h2>
       <div class="chips" id="c-chips">${CLOCKS.map((c, i) => `<button type="button" class="chip${i === cClock ? ' on' : ''}" data-c="${i}">${c[2]}</button>`).join('')}</div>
       <div class="stack" style="margin-top:12px">

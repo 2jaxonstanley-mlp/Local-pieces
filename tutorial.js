@@ -18,7 +18,7 @@
 
   const TOURS = {
     menu: [
-      { t: 'Welcome to Local Pieces v2.0', d: 'Tutorial is highly recommended. It shows where everything is, including things you would otherwise only find by accident. It only takes a minute, and you can skip it any time.' },
+      { t: 'Welcome to Local Pieces v2.01', d: 'Tutorial is highly recommended. It shows where everything is, including things you would otherwise only find by accident. It only takes a minute, and you can skip it any time.' },
       { sel: '#acct', t: 'Your profile', d: 'Tap here to set your name, picture, a bio and a custom background that other players see on your profile. You can also switch comments off, and replay this tutorial from here.' },
       { sel: '#on-tab', t: 'Online Now', d: 'Shows how many players are online. Tap it to open the players list: a green dot means online, and you can watch live games. Tap anyone to open their profile (stats, comments, Add friend, Challenge).' },
       { sel: '#settings-btn', t: 'Settings', d: 'Turn legal move hints, move labels (Brilliant, Blunder and so on), board auto-flip and premoves on or off.' },

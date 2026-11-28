@@ -112,7 +112,8 @@
   const fmt = (san) => String(san || '');
   const isTas = () => mode === 'tas';
   const branch = () => mode === 'tas';   // TAS lets you undo, then play something else from there
-  const humanTurn = () => !ai || playBoth || game.turn === ai.human;
+  const humanTurn = () => (online && !ai ? game.turn === online.me : !ai || playBoth || game.turn === ai.human);
+  const OV = ['secret', 'snail', 'gamble', 'royale'];   // the modes with their own rules that can be played online (online.js passes the mode as the gamemode)
   const engineMode = (m) => (m === 'secret' ? 'secret' : m === 'snail' ? 'snail' : m === 'gamble' ? 'gamble' : m === 'guess' ? 'guess' : m === 'royale' ? 'royale' : 'basic');
   const eMode = (m) => ((m === 'online' || m === 'custom') && vmode ? vmode : engineMode(m === 'custom' ? 'basic' : m));   // the rules the engine plays by
   const isVar = () => !!game.vm;
@@ -672,17 +673,37 @@
   function clockTick() {
     if (!clock || phase !== 'play' || bots || paused || sans.length < 1 || (viewPly < sans.length && !online)) { lastTick = 0; return; }
     const turn = online && viewPly < sans.length ? (sans.length % 2 === 0 ? WHITE : BLACK) : game.turn;   // online: looking back never stops the clocks
-    if (online && turn !== online.me && clock[turn] <= 0) {   // the other player's clock hit zero: give their own browser a few seconds to say so before claiming it
-      if (!online.flagAt) online.flagAt = Date.now();
-      if (Date.now() - online.flagAt > 5000) { onlineGoLive(); flagFall(turn); }
-      return;
-    }
+    if (online && clock[turn] <= 0) { onlineFlag(turn); return; }   // online the server owns the clocks: at zero this screen only asks it
     const now = Date.now();
     if (!lastTick) { lastTick = now; return; }
     clock[turn] -= now - lastTick;
     lastTick = now;
     updateClocks();
-    if (clock[turn] <= 0) { clock[turn] = 0; updateClocks(); onlineGoLive(); flagFall(turn); }
+    if (clock[turn] <= 0) {
+      clock[turn] = 0; updateClocks();
+      if (online) { onlineFlag(turn); return; }
+      onlineGoLive(); flagFall(turn);
+    }
+  }
+  /** Online: this screen's clock for `turn` reached zero. It never ends the game itself (its clock can be a little off the server's): it asks the server every 1.5s,
+   *  and the game ends when the server says so. If the server says there is time left, the clock is corrected (see onlineFix). */
+  function onlineFlag(turn) {
+    const now = Date.now();
+    if (now - (online.claimAt || 0) < 1500) return;
+    online.claimAt = now;
+    const winner = turn === WHITE ? BLACK : WHITE;
+    let others = 0;
+    for (let s2 = 0; s2 < 128; s2++) { if (s2 & 0x88) { s2 += 7; continue; } const pc = game.board[s2]; if (pc && (pc & 24) === winner && (pc & 7) !== KING) others++; }
+    window.LP.onlineNet.claimTimeout(!others);
+  }
+  /** The server's answer to a time-out claim that came too early: here is how much time that side really has. */
+  function onlineFix(c, left) {
+    if (!online || !clock || phase !== 'play') return;
+    const col = c === 'w' ? WHITE : BLACK;
+    clock[col] = Math.max(0, +left || 0) + 50;
+    online.claimAt = 0;
+    if (col === game.turn) lastTick = Date.now();
+    updateClocks();
   }
   setInterval(clockTick, 100);
   /** A side ran out of time: the other side wins, unless it only has a bare king left. */
@@ -822,7 +843,7 @@
     $('#forfeit-btn').classList.toggle('hidden', tas || !!bots || phase !== 'play');
     $('#draw-btn').classList.toggle('hidden', !online || phase !== 'play');
     { // take-back: Classic online games only, right after your own move
-      const mine = online && phase === 'play' && !clock && mode !== 'pbattle' && fullMoves.length && ((fullMoves.length % 2 === 1) === (online.me === WHITE));
+      const mine = online && phase === 'play' && !clock && mode !== 'pbattle' && !OV.includes(mode) && fullMoves.length && ((fullMoves.length % 2 === 1) === (online.me === WHITE));
       $('#oundo-btn').classList.toggle('hidden', !mine);
       $('#react-bar').classList.toggle('hidden', !(online && (phase === 'over' || phase === 'play') && mode !== 'pbattle'));
       $('#react-bar').classList.toggle('live', phase === 'play');
@@ -1033,6 +1054,7 @@
     gameStart = Date.now();
     mode = m;
     game.mode = eMode(m);
+    game.hideAtk = false;
     game.vp = vmode && game.mode === vmode ? vparams : null;
     game.reset();
     if (startFen) { if (game.loadFen(startFen)) startFen = null; else game.problems(); }
@@ -1076,7 +1098,7 @@
     initialSecrets = { [WHITE]: -1, [BLACK]: -1 };
     resigned = null;
     lastTick = 0;
-    clock = pendingTc && (m === 'bullet' || m === 'rapid' || m === 'online') ? { [WHITE]: Math.round(pendingTc.base * 1000), [BLACK]: Math.round(pendingTc.base * 1000), inc: Math.round(pendingTc.inc * 1000), base: Math.round(pendingTc.base * 1000) } : null;
+    clock = pendingTc && (m === 'bullet' || m === 'rapid' || m === 'online' || OV.includes(m)) ? { [WHITE]: Math.round(pendingTc.base * 1000), [BLACK]: Math.round(pendingTc.base * 1000), inc: Math.round(pendingTc.inc * 1000), base: Math.round(pendingTc.base * 1000) } : null;
     sidesCtx = { w: 'p1', b: 'p2' };
     coverEl.classList.add('hidden');
     document.documentElement.classList.toggle('is-tas', m === 'tas');
@@ -1283,7 +1305,7 @@
       beginPlay();
       return;
     }
-    if (mode === 'secret') pickHandoff(ai ? ai.human : WHITE); else beginPlay();
+    if (mode === 'secret') pickHandoff(ai ? ai.human : online ? online.me : WHITE); else beginPlay();
   }
 
   /* ------------------------------------------------ Guess Who Chess */
@@ -1429,8 +1451,8 @@
     const other = color === WHITE ? BLACK : WHITE;
     pickSel = -1;
     if (mode === 'guess') viewSide = color;   // only your own pieces show while you choose
-    if (ai) {   // against the computer there is nobody to look away
-      setFlipped(ai.human === BLACK, false);
+    if (ai || online) {   // against the computer, or online: there is nobody to look away
+      setFlipped((ai ? ai.human : online.me) === BLACK, false);
       renderAll();
       $('#pick-confirm').disabled = true;
       coverEl.classList.add('hidden');
@@ -1456,6 +1478,12 @@
     const color = phase === 'pick-w' ? WHITE : BLACK;
     game.secretQueen[color] = pickSel;
     pickSel = -1;
+    if (online) {   // online: only your own piece is chosen here, the other player chooses theirs on their device
+      initialSecrets[color] = game.secretQueen[color];
+      beginPlay();
+      setFlipped(online.me === BLACK, false);
+      return;
+    }
     if (ai) {
       game.secretQueen[ai.color] = mode === 'guess' ? window.GuessBot.select(game, ai.color) : pickSecretPawn(ai.color);
       initialSecrets = { [WHITE]: game.secretQueen[WHITE], [BLACK]: game.secretQueen[BLACK] };
@@ -2354,9 +2382,9 @@
     pend = null;
     const capBefore = mode === 'guess' ? (game.board[m.to] || m.flags === 2) : 0;
     if (!bots && window.LP.rewards && (game.board[m.to] || m.flags === 2)) window.LP.rewards.event('capture', 1);
-    if (mode === 'gamble') m.nx = Math.random() * 100 < game.oddsAfter(mover) ? WHITE : BLACK;   // roll who moves next
+    if (mode === 'gamble' && !online) m.nx = Math.random() * 100 < game.oddsAfter(mover) ? WHITE : BLACK;   // roll who moves next (online the server rolls it: m.nx arrives with the other player's move, or onlineNext sets it for yours)
     game.makeMove(m);
-    if (mode === 'gamble' && !game.kingTaken && !game.hasLegalMove()) {   // the rolled side is stuck: the turn goes to the other side
+    if (mode === 'gamble' && (!online || remoteApplying) && !game.kingTaken && !game.hasLegalMove()) {   // the rolled side is stuck: the turn goes to the other side
       game.turn = game.turn === WHITE ? BLACK : WHITE;
       game.ep = -1;
       m.nx = game.turn;
@@ -2364,14 +2392,15 @@
     const vres = game.vm ? game.vResult() : null;   // a custom gamemode may just have been won
     const check = vres ? false : game.inCheck(game.turn);
     const gcheck = check && mode !== 'guess';   // Guess Who does not announce check
-    const canMove = game.hasLegalMove();
+    const hid = online && mode === 'secret' && game.turn !== online.me;   // online Secret Queen: only the side to move can tell whether it has a move (it alone knows its secret piece)
+    const canMove = hid ? true : game.hasLegalMove();
     let full = san + (check ? (canMove ? '+' : '#') : '');
     if (mode === 'guess') full = alg(m.from) + (capBefore ? 'x' : '-') + alg(m.to) + (m.promo ? '=?' : '');   // squares only: nothing says what the pieces are
     sans.push(full);
     fullMoves.push({ from: m.from, to: m.to, flags: m.flags, promo: m.promo || 0, q: m.q || 0 });
     if (m.spawn) fullMoves[fullMoves.length - 1].spawn = m.spawn;
     if (m.ed) { fullMoves[fullMoves.length - 1].ed = m.ed; fullMoves[fullMoves.length - 1].ec = m.ec; }
-    if (online && !remoteApplying && window.LP.onlineNet) window.LP.onlineNet.sendMove(alg(m.from) + alg(m.to) + (({ 5: 'q', 4: 'r', 3: 'b', 2: 'n' })[m.promo] || ''), clock ? { w: clock[WHITE], b: clock[BLACK] } : null);
+    if (online && !remoteApplying && window.LP.onlineNet) window.LP.onlineNet.sendMove(m.spawn ? ({ 1: 'p', 2: 'n', 3: 'b', 4: 'r', 5: 'q' })[m.spawn] + '@' + alg(m.to) : alg(m.from) + alg(m.to) + (({ 5: 'q', 4: 'r', 3: 'b', 2: 'n' })[m.promo] || '') + (mode === 'secret' && m.q ? '*' + alg(initialSecrets[mover]) : ''), clock ? { w: clock[WHITE], b: clock[BLACK] } : null);
     if (mode === 'gamble') { const fm = fullMoves[fullMoves.length - 1]; fm.nx = m.nx; fm.mc = mover; }
     viewPly = sans.length;
     ratings[fullMoves.length - 1] = bookMove ? 'book' : null;
@@ -3206,12 +3235,17 @@
   };
   /* ------------------------------------------------------------ Online (the network side lives in online.js) */
   const sqOf = (t) => (+t[1] - 1) * 16 + (t.charCodeAt(0) - 97);
+  /** Gamblite: who moves first, worked out from the game code (the server does the same sum), so nobody has to roll it. */
+  const gfirst = (id) => ([...String(id || '')].reduce((a, c) => a + c.charCodeAt(0), 0) % 2 === 0 ? WHITE : BLACK);
   /** cfg: { id, me: 'w'|'b', names: { w, b }, base, inc } (base 0 = unlimited) */
   function onlineStart(cfg) {
     startFen = null; pz = null;
-    vmode = cfg.vm || null; vparams = cfg.vm ? Chess.vpParse(cfg.vm, cfg.vp) : null;
+    const ov = OV.includes(cfg.vm) ? cfg.vm : '';   // Secret Queen, Immortal Snail, Gamblite, Chess Royale: the screen runs them as the mode itself
+    vmode = cfg.vm && !ov ? cfg.vm : null; vparams = vmode ? Chess.vpParse(cfg.vm, cfg.vp) : null;
     pendingTc = cfg.base === 10 ? { base: 10.1, inc: 0.1 } : cfg.base ? { base: cfg.base, inc: cfg.inc || 0 } : null;   // a 10 second base is Super Bullet
-    freshGame('online');
+    freshGame(ov || 'online');
+    if (ov === 'secret') game.hideAtk = true;
+    if (ov === 'gamble') { gFirst = gfirst(cfg.id); game.turn = gFirst; }
     phase = 'names';
     ai = null; bots = null;
     names = { [WHITE]: cfg.names.w, [BLACK]: cfg.names.b };
@@ -3235,11 +3269,25 @@
   /** The other player's move, e.g. "e2e4" or "e7e8q". False if it is not a legal move here. */
   function onlineApply(u) {
     if (!online || phase !== 'play') return true;
+    // the move can carry extras: ">w" / ">b" = who moves next (Gamblite, rolled by the server), "*d2" = a Secret Queen reveal (where the piece started), "q@e2" = a Chess Royale spawn
+    let nx = 0, orig = -1;
+    const gi = u.indexOf('>');
+    if (gi >= 0) { nx = u[gi + 1] === 'w' ? WHITE : BLACK; u = u.slice(0, gi); }
+    const si = u.indexOf('*');
+    if (si >= 0) { orig = sqOf(u.slice(si + 1, si + 3)); u = u.slice(0, si); }
+    const sp = u[1] === '@' ? ({ p: 1, n: 2, b: 3, r: 4, q: 5 })[u[0]] || -1 : 0;
     const pr = ({ q: 5, r: 4, b: 3, n: 2 })[u[4]] || 0;
     const lag = viewPly < fullMoves.length ? viewPly : -1;   // where the player is looking, if not at the newest move
     if (lag >= 0) while (viewPly < fullMoves.length) { game.makeMove(fullMoves[viewPly]); viewPly++; }   // quietly to the newest position first
-    const m = game.legalMoves().find((x) => x.from === sqOf(u.slice(0, 2)) && x.to === sqOf(u.slice(2, 4)) && (x.promo || 0) === pr);
-    if (!m) { if (lag >= 0) while (viewPly > lag) { game.unmakeMove(); viewPly--; } return false; }
+    const mover = game.turn;
+    if (orig >= 0 && mode === 'secret' && sp === 0) {   // a reveal can't be checked against a secret this screen never had, so at least refuse the impossible ones: one reveal per side, a real non-king non-queen piece of theirs, that started on their two home ranks
+      const f = sqOf(u.slice(0, 2)), pc = game.board[f], home = mover === WHITE ? [0, 1] : [6, 7];
+      if (game.revealed[mover] || !pc || (pc & 24) !== mover || (pc & 7) === KING || (pc & 7) === QUEEN || !home.includes(orig >> 4)) return false;
+      game.secretQueen[mover] = f; initialSecrets[mover] = orig;
+    }   // the other player shows their Secret Queen: now this screen knows where it is
+    const m = sp ? game.legalMoves().find((x) => x.spawn === sp && x.to === sqOf(u.slice(2, 4))) : game.legalMoves().find((x) => x.from === sqOf(u.slice(0, 2)) && x.to === sqOf(u.slice(2, 4)) && (x.promo || 0) === pr);
+    if (!m) { if (orig >= 0 && mode === 'secret') { game.secretQueen[mover] = -1; initialSecrets[mover] = -1; } if (lag >= 0) while (viewPly > lag) { game.unmakeMove(); viewPly--; } return false; }
+    if (nx) m.nx = nx;
     remoteApplying = true;
     try { doMove(m); } finally { remoteApplying = false; }
     online.flagAt = 0;
@@ -3260,6 +3308,18 @@
     renderAll(); renderMoves(sans, viewPly); if (phase === 'over') overStatus(); else updateStatus(); updateControls();
     preRunSoon();
   }
+  /** Gamblite online: the server rolled who moves after the move you just played ('w' or 'b'). */
+  function onlineNext(c, ply) {
+    if (!online || mode !== 'gamble' || phase !== 'play' || fullMoves.length !== ply + 1) return;   // a newer move has already arrived: nothing to fix
+    onlineGoLive();
+    const fm = fullMoves[ply], me = fm.mc || (c === 'w' ? BLACK : WHITE);
+    game.turn = c === 'w' ? WHITE : BLACK;
+    if (game.turn === me) game.ep = -1;   // en passant only exists for the side that was just passed
+    if (!game.kingTaken && !game.hasLegalMove()) { game.turn = game.turn === WHITE ? BLACK : WHITE; game.ep = -1; }
+    fm.nx = game.turn;
+    lastTick = 0;
+    renderAll(); updateStatus(); updateControls();
+  }
   function onlineClocks(c) {
     if (!clock || !c) return;
     clock[WHITE] = c.w; clock[BLACK] = c.b;
@@ -3275,7 +3335,9 @@
     aiToken++; aiBusy = false;
     remoteEnding = true;
     try {
-      if (winner == null) endGame(reason === 'variant' ? 'vdraw' : ['stalemate', 'material', 'fifty', 'repeat'].includes(reason) ? reason : 'agreed', null);
+      if (reason === 'snail') endGame('snail', null);
+      else if (reason === 'king') endGame('king', winner);
+      else if (winner == null) endGame(reason === 'variant' ? 'vdraw' : ['stalemate', 'material', 'fifty', 'repeat'].includes(reason) ? reason : 'agreed', null);
       else if (reason === 'variant') endGame('variant', winner);
       else if (reason === 'timeout') endGame('time', winner);
       else if (reason === 'resign') endGame('resign', winner);
@@ -3331,7 +3393,7 @@
   }
   const chessOnline = {
     undo: onlineUndo, presence: onlinePresence, reacted: onlineReacted,
-    start: onlineStart, apply: onlineApply, setClocks: onlineClocks, remoteEnd: onlineEnd, toast: (t) => showToast(t, false),
+    start: onlineStart, apply: onlineApply, next: onlineNext, fix: onlineFix, claim: () => { if (online && clock) { online.claimAt = 0; onlineFlag(online.me); } }, setClocks: onlineClocks, remoteEnd: onlineEnd, toast: (t) => showToast(t, false),
     state: () => ({ phase, turn: game.turn === WHITE ? 'w' : 'b', me: online ? (online.me === WHITE ? 'w' : 'b') : '', active: !!online }),
   };
   /** Online > Custom > Play the computer: a local game of a custom gamemode (one player against the built-in computer, or two players on one device). */
