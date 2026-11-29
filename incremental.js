@@ -3,7 +3,7 @@
  * Capture pawns to earn pawns, spend them on a short upgrade tree that starts at the bottom and grows upward:
  *   Pawn Spawning > Double Capture > Capture Multiplier I > II, then it splits:
  *   left = pawn economy, right = king upgrades, they join again (Royal Court) and lead into Prestige.
- * Prestige turns your pawns into kings: floor(log10(pawns / 10)), needs 100 pawns. It resets pawns and the tree but keeps prestige upgrades.
+ * Prestige turns your pawns into kings: floor(log10(pawns / 10) * 1.43), needs 100 pawns. It resets pawns and the tree but keeps prestige upgrades.
  * Landscape only. Saved in localStorage 'localPieces.incremental':
  *   { v, pawns, owned: { nodeId: 1 }, caught, kings, prestiges, mine }.
  * Base look: Retro king, Kirikun pawns, base board colours. The Skin switch uses your equipped board and piece set instead.
@@ -15,7 +15,7 @@
   const $ = (s, r) => (r || document).querySelector(s);
   const KEY = 'localPieces.incremental';
   const VER = 3;
-  const BASE = { value: 1, add: 0, mul: 1, cap: 1, delay: 4000, cd: 3000, cdx: 1, ch: 0, reach: 1, shoot: 0 };
+  const BASE = { value: 1, add: 0, mul: 1, cap: 1, delay: 4000, cd: 3000, cdx: 1, ch: 0, reach: 1, ortho: 0, shoot: 0 };
   const AGG = { delay: 'min', cd: 'min', add: 'sum', ch: 'sum', mul: 'mul', cdx: 'mul' };   // anything else: the highest value wins
   const PRESTIGE_AT = 100;   // pawns needed to prestige
 
@@ -31,19 +31,18 @@
     { id: 'e1', n: 'Faster Spawn', d: 'Next pawn after 3s', cost: 15, at: [-1, -4], from: ['m2'], fx: { delay: 3000 } },
     { id: 'e2', n: 'More Pawns', d: '2 enemy pawns at once', cost: 30, at: [-1, -5], from: ['e1'], fx: { cap: 2 } },
     { id: 'e3', n: 'Pawn Stack', d: '+1 pawn on every capture', cost: 60, at: [-1, -6], from: ['e2'], fx: { add: 1 } },
-    { id: 'e4', n: 'Pawn Press', d: 'Pawn gain x1.5', cost: 120, at: [-1, -7], from: ['e3'], fx: { mul: 1.5 } },
     // right: king
     { id: 'k1', n: 'Quick King', d: 'King cooldown 2.5s', cost: 15, at: [1, -4], from: ['m2'], fx: { cd: 2500 } },
     { id: 'k2', n: 'Spare Step', d: '+1 move before the cooldown starts', cost: 35, at: [1, -5], from: ['k1'], fx: { ch: 1 } },
     { id: 'k3', n: 'Swift King', d: 'King cooldown 1.8s', cost: 70, at: [1, -6], from: ['k2'], fx: { cd: 1800 } },
-    { id: 'k4', n: 'Long Stride', d: 'The king can also move 2 squares in a straight line', cost: 130, at: [1, -7], from: ['k3'], fx: { reach: 2 } },
     // the paths join again
-    { id: 'rc', n: 'Royal Court', d: '3 enemy pawns at once, next pawn after 2s', cost: 400, at: [0, -8], from: ['e4', 'k4'], fx: { cap: 3, delay: 2000 } },
+    { id: 'rc', n: 'Royal Court', d: '3 enemy pawns at once, next pawn after 2s', cost: 400, at: [0, -7], from: ['e3', 'k3'], fx: { cap: 3, delay: 2000 } },
     // prestige
-    { id: 'pr', n: 'Prestige', d: 'Trade your pawns for kings (resets pawns and this tree)', cost: 100, at: [0, -9], from: ['rc'], fx: {} },
-    { id: 'p1', n: 'Royal Decree', d: 'Pawn gain x1.5 forever. King cooldown x1.25 longer, but +1 move before it', cost: 1, cur: 'king', pres: true, at: [0, -10], from: ['pr'], fx: { mul: 1.5, cdx: 1.25, ch: 1 } },
-    { id: 'p2', n: 'Second Decree', d: 'Opens a new upgrade on the pawn side', cost: 1, cur: 'king', pres: true, at: [0, -11], from: ['p1'], fx: {} },
-    { id: 'sh', n: 'Shooter Pawns', d: '25% of pawns are Shooters', more: 'A Shooter Pawn is worth 2 extra pawns when captured, but every 5s it fires a bouncy pawn (3 bounces). If that hits your king you lose half of what capturing the Shooter would have paid', cost: 150, at: [-1, -11], from: ['p2'], fx: { shoot: 0.25 } },
+    { id: 'pr', n: 'Prestige', d: 'Trade your pawns for kings (resets pawns and this tree)', cost: 100, at: [0, -8], from: ['rc'], fx: {} },
+    { id: 'p1', n: 'Royal Decree', d: 'Pawn gain x1.5 forever. King cooldown x1.25 longer, but +1 move before it', cost: 1, cur: 'king', pres: true, at: [0, -9], from: ['pr'], fx: { mul: 1.5, cdx: 1.25, ch: 1 } },
+    { id: 'p2', n: 'Second Decree', d: 'Opens a new upgrade on the pawn side', cost: 1, cur: 'king', pres: true, at: [0, -10], from: ['p1'], fx: {} },
+    { id: 'sh', n: 'Shooter Pawns', d: '25% of pawns are Shooters', more: 'A Shooter Pawn is worth 2 extra pawns when captured, but every 5s it fires a bouncy pawn (3 bounces). If that hits your king you lose half of what capturing the Shooter would have paid', cost: 150, at: [-1, -10], from: ['p2'], fx: { shoot: 0.25 } },
+    { id: 'p3', n: 'Third Decree', d: 'Pawn gain x2. The king moves up to 2 squares, but only straight: no diagonals', cost: 2, cur: 'king', pres: true, at: [0, -11], from: ['p2'], fx: { mul: 2, reach: 2, ortho: 1 } },
   ];
   const byId = {}; NODES.forEach((x) => { byId[x.id] = x; });
 
@@ -71,7 +70,7 @@
     return o;
   }
   const gainOf = (s, extra) => Math.max(1, Math.round((s.value + s.add + (extra || 0)) * s.mul));   // extra = flat base pawns (Shooters)
-  const kingsFor = () => (S.pawns >= PRESTIGE_AT ? Math.floor(Math.log10(S.pawns / 10)) : 0);
+  const kingsFor = () => (S.pawns >= PRESTIGE_AT ? Math.floor(Math.log10(S.pawns / 10) * 1.43) : 0);
   const fmt = (n) => {
     n = Math.floor(n);
     if (n < 10000) return String(n);
@@ -327,13 +326,13 @@
     else if (x.id === 'pr') r = kingsFor() >= 1 ? `<button type="button" class="inc-buy" id="inc-buy">Prestige &middot; +${kingsFor()} &#9818;</button>` : `<span class="ii-m">Need <b>${x.cost - S.pawns}</b> more pawns (${x.cost})</span>`;
     else if (wallet(x) >= x.cost) r = `<button type="button" class="inc-buy" id="inc-buy">Buy &middot; ${costHtml(x)}</button>`;
     else r = `<span class="ii-m">Need <b>${fmt(x.cost - wallet(x))}</b> more ${x.cur === 'king' ? 'kings' : 'pawns'} (${fmt(x.cost)})</span>`;
-    const extra = x.id === 'pr' ? ' Kings = floor(log10(pawns / 10)).' : '';
+    const extra = x.id === 'pr' ? ' Kings = floor(log10(pawns / 10) * 1.43).' : '';
     el.innerHTML = `<span class="ii-t"><b>${x.n}</b> ${x.more || x.d}.${extra}</span><span class="ii-r">${r}</span>`;
     const bb = $('#inc-buy'); if (bb) bb.onclick = () => buy(x.id);
   }
   function head() {
     const s = stats();
-    $('#inc-stats').innerHTML = `<span><b>${fmt(gainOf(s))}</b>/capture</span><span><b>${s.cap}</b> pawn${s.cap > 1 ? 's' : ''} at once</span><span><b>${secs(s.delay)}</b> spawn</span><span><b>${secs(s.cdTime)}</b> king</span>${s.moves > 1 ? `<span><b>${s.moves}</b> moves per cooldown</span>` : ''}${s.reach > 1 ? `<span>reach <b>${s.reach}</b></span>` : ''}${s.shoot ? `<span><b>${Math.round(s.shoot * 100)}%</b> shooters</span>` : ''}<span>${S.caught} captured</span>`;
+    $('#inc-stats').innerHTML = `<span><b>${fmt(gainOf(s))}</b>/capture</span><span><b>${s.cap}</b> pawn${s.cap > 1 ? 's' : ''} at once</span><span><b>${secs(s.delay)}</b> spawn</span><span><b>${secs(s.cdTime)}</b> king</span>${s.moves > 1 ? `<span><b>${s.moves}</b> moves per cooldown</span>` : ''}${s.ortho ? '<span>straight only, <b>2</b> squares</span>' : ''}${s.shoot ? `<span><b>${Math.round(s.shoot * 100)}%</b> shooters</span>` : ''}<span>${S.caught} captured</span>`;
     $('#inc-kings').textContent = S.kings; $('#inc-crown').classList.toggle('hidden', !S.kings && !S.prestiges);
   }
   function buy(id) {
@@ -367,15 +366,16 @@
 
   /* ------------------------------------------------------------------ playing */
   /** can the king go from a to b: a straight line (row, column or diagonal) no longer than its reach */
-  function reaches(a, b, reach) {
+  function reaches(a, b, s) {
     const dx = (b & 7) - (a & 7), dy = (b >> 3) - (a >> 3);
     if (!dx && !dy) return false;
-    return Math.max(Math.abs(dx), Math.abs(dy)) <= reach && (!dx || !dy || Math.abs(dx) === Math.abs(dy));
+    if (s.ortho && dx && dy) return false;   // straight only: no diagonals at all
+    return Math.max(Math.abs(dx), Math.abs(dy)) <= s.reach && (!dx || !dy || Math.abs(dx) === Math.abs(dy));
   }
   function tap(sq) {
     if (!st) return;
     const s = stats();
-    if (!reaches(st.king, sq, s.reach)) return;
+    if (!reaches(st.king, sq, s)) return;
     if (st.cd > 0) { sfx('deny'); shake($('.inc-king')); return; }
     go(sq);
     const h = $('#inc-hint'); if (h && S.caught > 2) h.textContent = 'Upgrades are in the tree on the right: it starts at the bottom and grows upward.';
@@ -476,7 +476,7 @@
         if (want === 'king') pc.innerHTML = '<u class="inc-fill"></u><em class="inc-t"></em>';
         c.appendChild(pc);
       }
-      c.classList.toggle('inc-go', st.cd <= 0 && reaches(st.king, q, s.reach));
+      c.classList.toggle('inc-go', st.cd <= 0 && reaches(st.king, q, s));
       // the square the next pawn will appear on shows a fill that grows from the middle
       const waiting = st.pending.some((x) => x.sq === q);
       let sp = c.querySelector('.inc-sp');

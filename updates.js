@@ -9,9 +9,16 @@
   const LP = (window.LP = window.LP || {});
   LP.UPDATES = {
     log: [
+    { id: 'u43', date: '2026-11-29', title: 'Chess Incremental: more kings', items: [
+      'Prestige now gives kings = floor(log10(pawns / 10) x 1.43), so a big run pays more kings',
+    ] },
+    { id: 'u42', date: '2026-11-29', title: 'Chess Incremental: prestige rebalance', items: [
+      'Removed Pawn Press (pawn gain x1.5) and Long Stride (2 squares) from the normal tree; Royal Court now follows Pawn Stack and Swift King',
+      'New Third Decree (2 kings, after Second Decree): pawn gain x2 and the king moves up to 2 squares, but only straight (no diagonals at all)',
+    ] },
     { id: 'u41', date: '2026-11-29', title: 'Chess Incremental: new tree and Prestige', items: [
       'The upgrade tree now starts at the bottom and grows upward: Pawn Spawning, Double Capture, two Capture Multipliers, then it splits into a pawn side (left) and a king side (right), joins again and leads into Prestige',
-      'Prestige turns pawns into kings (needs 100 pawns, kings = floor(log10(pawns / 10))). It resets pawns and the normal upgrades but keeps your king upgrades',
+      'Prestige turns pawns into kings (needs 100 pawns, kings = floor(log10(pawns / 10) * 1.43)). It resets pawns and the normal upgrades but keeps your king upgrades',
       'King upgrades are blue. Royal Decree (1 king): pawn gain x1.5, king cooldown x1.25 longer, +1 move before the cooldown. Second Decree (1 king) opens Shooter Pawns',
       'Shooter Pawns: 25% of pawns are Shooters (+2 pawns). Every 5s they fire a bouncy pawn (3 bounces); if it hits your king you lose half of what the Shooter would have paid',
       'The square the next pawn will appear on now fills up from the middle, like the king cooldown',
