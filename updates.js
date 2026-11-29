@@ -9,6 +9,16 @@
   const LP = (window.LP = window.LP || {});
   LP.UPDATES = {
     log: [
+    { id: 'u46', date: '2026-11-30', title: 'Chess Incremental: pixel look', items: [
+      'Retro pixel style: pixel font, chunky frames, stepped animations and a patterned background',
+      'The king hops to its new square, new pawns pop in, captures burst into pixel bits, the cooldown bar fills in chunky steps',
+      'Getting hit flashes and shakes the board; the pawn counter bumps when it changes',
+    ] },
+    { id: 'u45', date: '2026-11-29', title: 'Chess Incremental: THE ROOK', items: [
+      'Shooter Pawns now wear the bishop',
+      'New pawn upgrade THE ROOK (200 pawns, after Shooter Pawns): a rook sits on the board and is worth 3x a normal capture',
+      'Every 2.5s the Rook flashes your row or column red, then a rook sweeps across it from a random end. Hit by it and you lose everything capturing the Rook would pay, so step off the lane',
+    ] },
     { id: 'u44', date: '2026-11-29', title: 'Chess Incremental: prestige tree stays', items: [
       'The prestige part of the tree stays visible after you first reach it, and its upgrades stay buyable with kings straight after you prestige',
       'New prestige upgrade Bigger Board (2 kings, after Royal Decree): the board becomes 9x9 and the max pawns on the board are doubled',

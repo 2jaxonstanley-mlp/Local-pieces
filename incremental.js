@@ -15,7 +15,7 @@
   const $ = (s, r) => (r || document).querySelector(s);
   const KEY = 'localPieces.incremental';
   const VER = 3;
-  const BASE = { value: 1, add: 0, mul: 1, cap: 1, delay: 4000, cd: 3000, cdx: 1, ch: 0, reach: 1, ortho: 0, shoot: 0, capx: 1, size: 8 };
+  const BASE = { value: 1, add: 0, mul: 1, cap: 1, delay: 4000, cd: 3000, cdx: 1, ch: 0, reach: 1, ortho: 0, shoot: 0, capx: 1, size: 8, rook: 0 };
   const AGG = { delay: 'min', cd: 'min', add: 'sum', ch: 'sum', mul: 'mul', cdx: 'mul', capx: 'mul' };   // anything else: the highest value wins
   const PRESTIGE_AT = 100;   // pawns needed to prestige
 
@@ -42,6 +42,7 @@
     { id: 'p1', n: 'Royal Decree', d: 'Pawn gain x1.5 forever. King cooldown x1.25 longer, but +1 move before it', cost: 1, cur: 'king', pres: true, at: [0, -9], from: ['pr'], fx: { mul: 1.5, cdx: 1.25, ch: 1 } },
     { id: 'p2', n: 'Second Decree', d: 'Opens a new upgrade on the pawn side', cost: 1, cur: 'king', pres: true, at: [0, -10], from: ['p1'], fx: {} },
     { id: 'sh', n: 'Shooter Pawns', d: '25% of pawns are Shooters', more: 'A Shooter Pawn is worth 2 extra pawns when captured, but every 5s it fires a bouncy pawn (3 bounces). If that hits your king you lose half of what capturing the Shooter would have paid', cost: 150, at: [-1, -10], from: ['p2'], fx: { shoot: 0.25 } },
+    { id: 'rk', n: 'THE ROOK', d: 'A rook appears: 3x pawns. It sweeps your row or column', more: 'A Rook sits on the board and is worth 3x a normal capture. Every 2.5s it picks your row or column and flashes it red; 0.7s later a rook sweeps across it. If that rook hits your king you lose everything capturing the Rook would have paid, so step off the lane', cost: 200, at: [-1, -11], from: ['sh'], fx: { rook: 1 } },
     { id: 'p3', n: 'Third Decree', d: 'Pawn gain x2. The king moves up to 2 squares, but only straight: no diagonals', cost: 2, cur: 'king', pres: true, at: [0, -11], from: ['p2'], fx: { mul: 2, reach: 2, ortho: 1 } },
     { id: 'bd', n: 'Bigger Board', d: 'The board becomes 9x9. Max pawns on the board x2', cost: 2, cur: 'king', pres: true, at: [1, -10], from: ['p1'], fx: { size: 9, capx: 2 } },
   ];
@@ -88,8 +89,9 @@
     const v = S.mine ? getComputedStyle(document.documentElement).getPropertyValue('--sheet').trim() : '';
     const own = v && v !== 'none';
     const img = own ? v : 'url(' + (kind === 'king' ? 'pk-retro-hd.png' : 'pk-kirikun-hd.png') + ')';
-    // king = white king (cell 3); pawn = black pawn (cell 6). The Retro and Kirikun sheets share this layout
-    return `background-image:${img};background-position:${((kind === 'king' ? 3 : 6) / 11) * 100}% 50%`;
+    // cells: white king 3, then the black pieces: pawn 6, bishop 7 (Shooters), rook 11. The Retro and Kirikun sheets share this layout
+    const cell = { king: 3, pawn: 6, bishop: 7, rook: 11 }[kind] || 6;
+    return `background-image:${img};background-position:${(cell / 11) * 100}% 50%`;
   }
 
   /* ------------------------------------------------------------------ sound (synthesised; follows the Settings sound switch and volume) */
@@ -129,6 +131,7 @@
     deny: (c, t, g) => { tone(c, t, 160, 110, 0.14, 'square', g * 0.22); },
     buy: (c, t, g) => { tone(c, t, 660, 660, 0.08, 'triangle', g * 0.45); tone(c, t + 0.07, 880, 880, 0.08, 'triangle', g * 0.45); tone(c, t + 0.14, 1320, 1320, 0.16, 'triangle', g * 0.45); },
     prestige: (c, t, g) => { [392, 523, 659, 784, 1047, 1319].forEach((f, i) => tone(c, t + i * 0.09, f, f, 0.22, 'triangle', g * 0.45)); },
+    warn: (c, t, g) => { tone(c, t, 330, 330, 0.09, 'square', g * 0.25); tone(c, t + 0.12, 330, 330, 0.09, 'square', g * 0.25); },
     fire: (c, t, g) => { tone(c, t, 1100, 260, 0.16, 'square', g * 0.22); },
     bounce: (c, t, g) => { tone(c, t, 700, 520, 0.05, 'triangle', g * 0.3); },
     hurt: (c, t, g) => { tone(c, t, 180, 60, 0.28, 'sawtooth', g * 0.55); noise(c, t, 500, 0.18, g * 0.5, 'lowpass'); },
@@ -172,8 +175,9 @@
   function fresh() {
     const s = stats();
     setN(s.size, false);
-    st = { king: sqIdx(4, 0), pawns: [], pending: [], shots: [], cd: 0, cdMax: s.cdTime, ch: s.moves, T: 0, last: 0 };
+    st = { king: sqIdx(4, 0), pawns: [], pending: [], shots: [], sweeps: [], cd: 0, cdMax: s.cdTime, ch: s.moves, T: 0, last: 0 };
     for (let i = 0; i < s.cap; i++) queue(600 + i * 400);
+    if (s.rook) queue(1500, true);
     const sh = $('#inc-shots'); if (sh) sh.innerHTML = '';
     document.querySelectorAll('#inc-board .inc-sp').forEach((e) => e.remove());
   }
@@ -185,9 +189,9 @@
     return free.length ? free[Math.floor(Math.random() * free.length)] : -1;
   }
   /** the next pawn: its square is chosen now and fills up (like the king's cooldown) until it appears */
-  function queue(delay) {
+  function queue(delay, rook) {
     const sq = pick();
-    if (sq >= 0) st.pending.push({ at: st.T + delay, start: st.T, sq });
+    if (sq >= 0) st.pending.push({ at: st.T + delay, start: st.T, sq, rk: !!rook });
   }
 
   function build() {
@@ -369,7 +373,9 @@
     st.cdMax = s.cdTime;
     if (x.fx.ch && st.cd <= 0) st.ch = Math.min(s.moves, st.ch + x.fx.ch);
     if (x.fx.size) setN(s.size, true);
-    if (x.fx.cap || x.fx.capx) while (st.pawns.length + st.pending.length < s.cap && pick() >= 0) queue(500);
+    const plain = (a) => a.filter((q) => !q.rk).length;   // the Rook is extra: it does not count towards the max pawns
+    if (x.fx.cap || x.fx.capx) while (plain(st.pawns) + plain(st.pending) < s.cap && pick() >= 0) queue(500);
+    if (x.fx.rook) queue(800, true);
     renderTree(); paint();
     const b = $(`.inc-node[data-n="${id}"]`); if (b) { b.classList.remove('bought'); void b.offsetWidth; b.classList.add('bought'); }
   }
@@ -408,14 +414,15 @@
   function go(sq) {
     const s = stats();
     const i = st.pawns.findIndex((p) => p.sq === sq);
+    const kEl = $('.inc-king'), from = kEl ? kEl.getBoundingClientRect() : null;
     st.king = sq;
     if (i >= 0) {
       const p = st.pawns.splice(i, 1)[0];
       S.caught++;
-      const gain = gainOf(s, p.sh ? 2 : 0);
+      const gain = p.rk ? gainOf(s) * 3 : gainOf(s, p.sh ? 2 : 0);
       S.pawns += gain; save();
-      queue(s.delay);
-      pop(sq, '+' + fmt(gain), p.sh ? 'lucky' : '');
+      queue(s.delay, p.rk);
+      pop(sq, '+' + fmt(gain), p.sh || p.rk ? 'lucky' : '');
       sfx('capture', Math.min(8, st.combo = (st.T - (st.lastCap || -1e9) < 3000 ? (st.combo || 0) + 1 : 0))); st.lastCap = st.T;
       burst(sq);
       renderTree();
@@ -425,6 +432,7 @@
     st.cdMax = s.cdTime;
     st.cd = st.ch > 0 ? 0 : st.cdMax;
     paint();
+    hop(from);
   }
   function toast(t) {
     const w = $('.inc-boardwrap'); if (!w) return;
@@ -436,22 +444,77 @@
     const e = document.createElement('span'); e.className = 'inc-pop ' + (cls || ''); e.textContent = text;
     cell.appendChild(e); setTimeout(() => e.remove(), 950);
   }
+  /** pixel burst on a capture: square bits fly out in steps, plus an optional puff sprite (inc-dust.png, 4 frames) */
   function burst(sq) {
     const cell = $(`#inc-board .square[data-s="${sq}"]`);
     if (!cell) return;
-    for (let i = 0; i < 6; i++) {
-      const e = document.createElement('i'); e.className = 'inc-spark';
-      const a = (i / 6) * Math.PI * 2;
-      e.style.setProperty('--dx', Math.cos(a) * 130 + '%'); e.style.setProperty('--dy', Math.sin(a) * 130 + '%');
+    const cols = ['#fff6c8', '#ffd34d', '#ff9a3d', '#ffffff'];
+    for (let i = 0; i < 8; i++) {
+      const e = document.createElement('i'); e.className = 'inc-px';
+      const a = (i / 8) * Math.PI * 2 + 0.2, d = 110 + (i % 2) * 40;
+      e.style.setProperty('--dx', Math.round(Math.cos(a) * d) + '%'); e.style.setProperty('--dy', Math.round(Math.sin(a) * d) + '%');
+      e.style.background = cols[i % cols.length];
       cell.appendChild(e); setTimeout(() => e.remove(), 520);
     }
+    const pf = document.createElement('i'); pf.className = 'inc-puff'; cell.appendChild(pf); setTimeout(() => pf.remove(), 420);
+  }
+  /** the board flashes red and shakes when you are hit */
+  function hurtFx() {
+    const w = $('.inc-boardwrap'); if (!w) return;
+    w.classList.remove('inc-hurt'); void w.offsetWidth; w.classList.add('inc-hurt');
+    setTimeout(() => w.classList.remove('inc-hurt'), 420);
+  }
+  /** the king hops to its new square in steps instead of jumping (call with the king's old position) */
+  function hop(from) {
+    const k = $('.inc-king');
+    if (!k || !from) return;
+    const r = k.getBoundingClientRect();
+    const dx = from.left - r.left, dy = from.top - r.top;
+    if (!dx && !dy) return;
+    k.style.transition = 'none'; k.style.transform = `translate(${dx}px,${dy}px)`;
+    void k.offsetWidth;
+    k.style.transition = 'transform .16s steps(5)'; k.style.transform = '';
   }
   /** a waiting pawn appears (if the king stands there it takes another free square) */
-  function spawnAt(sq) {
+  function spawnAt(sq, rk) {
     if (sq === st.king || st.pawns.some((p) => p.sq === sq)) { sq = pick(); if (sq < 0) return; }
+    if (rk) { st.pawns.push({ sq, rk: true, next: st.T + 2500 }); sfx('spawnShooter'); return; }
     const sh = Math.random() < stats().shoot;
     st.pawns.push({ sq, sh, next: st.T + 5000 });
     sfx(sh ? 'spawnShooter' : 'spawn');
+  }
+  /** The Rook picks the king's row or column and flashes it; 0.7s later a rook sweeps across it from a random end */
+  function sweep(s) {
+    const row = Math.random() < 0.5, idx = row ? ri(st.king) : fi(st.king), dir = Math.random() < 0.5 ? 1 : -1;
+    const w = $('#inc-shots'); if (!w) return;
+    const lane = document.createElement('i'); lane.className = 'inc-lane';
+    if (row) { lane.style.cssText = `left:0;width:100%;top:${(N - 1 - idx) / N * 100}%;height:${100 / N}%`; }
+    else { lane.style.cssText = `top:0;height:100%;left:${idx / N * 100}%;width:${100 / N}%`; }
+    const el = document.createElement('i'); el.className = 'inc-shot inc-sw'; el.setAttribute('style', pieceCss('rook')); el.style.display = 'none';
+    w.appendChild(lane); w.appendChild(el);
+    st.sweeps.push({ row, idx, dir, t: 0, pos: dir > 0 ? -0.5 : N + 0.5, loss: gainOf(s) * 3, hit: false, lane, el });
+    sfx('warn');
+  }
+  /** moves the sweeping rooks: warning first, then a fast sweep that hurts the king if it is still on the lane */
+  function moveSweeps(dt) {
+    const kx = fi(st.king) + 0.5, ky = ri(st.king) + 0.5;
+    for (let i = st.sweeps.length - 1; i >= 0; i--) {
+      const h = st.sweeps[i];
+      h.t += dt;
+      if (h.t < 700) continue;                                   // still warning
+      if (h.lane) { h.lane.remove(); h.lane = null; h.el.style.display = ''; sfx('fire'); }
+      h.pos += h.dir * 10 * dt / 1000;                            // squares per second
+      const along = h.row ? kx : ky, on = h.row ? ri(st.king) === h.idx : fi(st.king) === h.idx;
+      if (!h.hit && on && Math.abs(h.pos - along) < 0.6) {
+        h.hit = true;
+        const loss = Math.min(S.pawns, h.loss);
+        S.pawns -= loss; save();
+        pop(st.king, '-' + fmt(loss), 'bad'); sfx('hurt'); hurtFx(); renderTree(); paint();
+      }
+      if (h.pos < -0.7 || h.pos > N + 0.7) { h.el.remove(); st.sweeps.splice(i, 1); continue; }
+      const x = h.row ? h.pos : h.idx + 0.5, y = h.row ? h.idx + 0.5 : h.pos;
+      h.el.style.left = (x / N * 100) + '%'; h.el.style.top = ((N - y) / N * 100) + '%';
+    }
   }
   /** a Shooter fires a bouncy pawn from its square in a random diagonal-ish direction; it vanishes after 3 bounces */
   function fire(p, s) {
@@ -477,7 +540,7 @@
         const loss = Math.min(S.pawns, h.loss);
         S.pawns -= loss; save();
         pop(st.king, '-' + (Math.round(loss * 10) / 10), 'bad'); sfx('hurt');
-        renderTree(); gone = true;
+        hurtFx(); renderTree(); paint(); gone = true;
       }
       if (gone) { h.el.remove(); st.shots.splice(i, 1); continue; }
       h.el.style.left = (h.x / N * 100) + '%'; h.el.style.top = ((N - h.y) / N * 100) + '%';
@@ -492,12 +555,12 @@
     bd.querySelectorAll('.square').forEach((c) => {
       const q = +c.dataset.s;
       const isK = q === st.king, p = st.pawns.find((x) => x.sq === q);
-      const want = isK ? 'king' : p ? (p.sh ? 'shooter' : 'pawn') : '';
+      const want = isK ? 'king' : p ? (p.rk ? 'rook' : p.sh ? 'shooter' : 'pawn') : '';
       let pc = c.querySelector('.inc-pc');
       if (pc && pc.dataset.k !== want) { pc.remove(); pc = null; }
       if (want && !pc) {
-        pc = document.createElement('i'); pc.className = 'inc-pc ' + (want === 'king' ? 'inc-king' : 'inc-ep' + (want === 'shooter' ? ' inc-sh' : '')); pc.dataset.k = want;
-        pc.setAttribute('style', pieceCss(want === 'king' ? 'king' : 'pawn'));
+        pc = document.createElement('i'); pc.className = 'inc-pc ' + (want === 'king' ? 'inc-king' : 'inc-ep' + (want === 'shooter' ? ' inc-sh' : want === 'rook' ? ' inc-rk' : '')); pc.dataset.k = want;
+        pc.setAttribute('style', pieceCss(want === 'shooter' ? 'bishop' : want));
         if (want === 'king') pc.innerHTML = '<u class="inc-fill"></u><em class="inc-t"></em>';
         c.appendChild(pc);
       }
@@ -508,7 +571,8 @@
       if (waiting && !sp) { sp = document.createElement('u'); sp.className = 'inc-sp'; sp.dataset.s = q; c.insertBefore(sp, c.firstChild); }
       else if (!waiting && sp) sp.remove();
     });
-    $('#inc-pawns').textContent = fmt(S.pawns);
+    const pt = fmt(S.pawns), pe = $('#inc-pawns');
+    if (pe.textContent !== pt) { pe.textContent = pt; const bx = pe.parentElement; bx.classList.remove('inc-bump'); void bx.offsetWidth; bx.classList.add('inc-bump'); }
     const ch = $('#inc-streak');
     if (ch) { const on = s.moves > 1; ch.classList.toggle('hidden', !on); if (on) ch.textContent = 'Moves ' + (st.cd > 0 ? 0 : st.ch) + '/' + s.moves; }
     bar();
@@ -521,7 +585,7 @@
     const k = $('.inc-king');
     if (!k) return;
     const f = $('.inc-fill', k), t = $('.inc-t', k), on = st.cd > 0;
-    f.style.height = on ? Math.min(100, (1 - st.cd / st.cdMax) * 100) + '%' : '0%';
+    f.style.height = on ? Math.min(100, Math.ceil((1 - st.cd / st.cdMax) * 10) * 10) + '%' : '0%';   // fills in 10 chunky steps
     t.textContent = on ? (st.cd / 1000).toFixed(1) + 's' : '';
     k.classList.toggle('cool', on);
   }
@@ -545,10 +609,12 @@
       }
       let changed = false;
       for (let i = st.pending.length - 1; i >= 0; i--) {
-        if (st.pending[i].at <= st.T) { const q = st.pending.splice(i, 1)[0]; spawnAt(q.sq); changed = true; }
+        if (st.pending[i].at <= st.T) { const q = st.pending.splice(i, 1)[0]; spawnAt(q.sq, q.rk); changed = true; }
       }
       st.pawns.forEach((p) => { if (p.sh && st.T >= p.next) { p.next += 5000; fire(p, stats()); } });
+      st.pawns.forEach((p) => { if (p.rk && st.T >= p.next) { p.next += 2500; sweep(stats()); } });
       if (st.shots.length) moveShots(dt);
+      if (st.sweeps.length) moveSweeps(dt);
       if (changed) paint(); else bar();
     }
     raf = requestAnimationFrame(tick);
