@@ -9,6 +9,10 @@
   const LP = (window.LP = window.LP || {});
   LP.UPDATES = {
     log: [
+    { id: 'u44', date: '2026-11-29', title: 'Chess Incremental: prestige tree stays', items: [
+      'The prestige part of the tree stays visible after you first reach it, and its upgrades stay buyable with kings straight after you prestige',
+      'New prestige upgrade Bigger Board (2 kings, after Royal Decree): the board becomes 9x9 and the max pawns on the board are doubled',
+    ] },
     { id: 'u43', date: '2026-11-29', title: 'Chess Incremental: more kings', items: [
       'Prestige now gives kings = floor(log10(pawns / 10) x 1.43), so a big run pays more kings',
     ] },
