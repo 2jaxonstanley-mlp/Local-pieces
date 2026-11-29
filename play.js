@@ -106,7 +106,8 @@
   try { open = JSON.parse(localStorage.getItem(GKEY)) || {}; } catch (e) { open = {}; }
   const GROUPS = [
     { id: 'rules', name: 'Chess rules', sub: 'Chess960, 3-Check, Atomic and more', pick: (b) => !!b.dataset.vm },
-    { id: 'special', name: 'Special modes', sub: 'Secret Queen, Snail, Gamblite, Guess Who, Royale, Air Hockey', pick: (b) => ['secret', 'snail', 'gamble', 'guess', 'royale', 'hockey'].includes(b.dataset.mode) },
+    { id: 'special', name: 'Special modes', sub: 'Secret Queen, Snail, Gamblite, Guess Who, Royale', pick: (b) => ['secret', 'snail', 'gamble', 'guess', 'royale'].includes(b.dataset.mode) },
+    { id: 'notchess', name: 'Not so chess', sub: 'Air Hockey and Chess Incremental', pick: (b) => ['hockey', 'incremental'].includes(b.dataset.mode) },
     { id: 'armies', name: 'Custom armies', sub: 'Your own pieces against a bot', pick: () => false, empty: 'No armies yet. This is where playing with your own custom pieces against a bot will go.' },
   ];
   function groups() {
@@ -139,6 +140,7 @@
     if (!b) return;
     const m = b.dataset.mode;
     if (CHESS[m]) { e.stopPropagation(); e.preventDefault(); if (LP.guard) LP.guard(() => openChess(m)); else openChess(m); }
+    else if (m === 'incremental') { e.stopPropagation(); e.preventDefault(); if (LP.guard) LP.guard(() => LP.incremental.open()); else LP.incremental.open(); }
     else if (m === 'hockey') { e.stopPropagation(); e.preventDefault(); openHockey(); }
     else if (b.dataset.vm) { e.stopPropagation(); e.preventDefault(); openVariant(b.dataset.vm); }
     else if (m === 'custom') { e.stopPropagation(); e.preventDefault(); }

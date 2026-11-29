@@ -9,6 +9,17 @@
   const LP = (window.LP = window.LP || {});
   LP.UPDATES = {
     log: [
+    { id: 'u40', date: '2026-11-29', title: 'Chess Incremental: a big upgrade', items: [
+      'The upgrade tree now has real branches: money (up), spawning (up, closer to the king) and the king (down), with forks and 31 upgrades',
+      'New: lucky and golden pawns, bounty, savings, pawn magnet, long-stride reach, adrenaline, momentum streaks and Autopilot',
+      'New: milestones (+10% pawns each) and Coronation, a reset that gives permanent crowns (+25% pawns each)',
+      'Tap an upgrade to read it, tap again (or Buy) to get it. Zoom with + and -, drag to look around',
+    ] },
+    { id: 'u39', date: '2026-11-29', title: 'New: Not so chess drop-down and Chess Incremental', items: [
+      'Variants has a new drop-down, Not so chess, with Air Hockey and the new Chess Incremental',
+      'Chess Incremental: you only have a king. Pawns pop up and never move; capture them to earn pawns, then spend them on an upgrade tree (more pawns per capture, more pawns at once, faster spawns, a faster king)',
+      'It is played in landscape and saves on this device',
+    ] },
     { id: 'u38', date: '2026-11-28', title: 'Version 2.01: online Secret Queen, Snail, Gamblite and Chess Royale', items: [
       'Secret Queen, Immortal Snail, Gamblite and Chess Royale can now be played online: Play, Online, then Create, Join or Open games',
       'These online games are unrated (no Elo or leaderboard change) but they show up in your History and Stats',

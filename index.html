@@ -10,7 +10,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
   <link rel="icon" type="image/png" sizes="64x64" href="favicon-64.png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=102">
+  <link rel="stylesheet" href="styles.css?v=105">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <!-- Carlito is the open Calibri look-alike, used when Calibri isn't installed -->
@@ -180,6 +180,14 @@
             <span class="mode-text">
               <span class="mode-name">Air Hockey</span>
               <span class="mode-desc">Queens against queens, with a puck. First to 7.</span>
+            </span>
+            <span class="mode-go" aria-hidden="true">&rsaquo;</span>
+          </button>
+          <button class="mode" data-mode="incremental" style="--accent:#f5b82e">
+            <span class="mode-ic" aria-hidden="true"><svg class="mi" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16"/><path d="M7 20v-5"/><path d="M12 20V10"/><path d="M17 20V5"/><path d="M14 8l3-3 3 3"/></svg></span>
+            <span class="mode-text">
+              <span class="mode-name">Chess Incremental</span>
+              <span class="mode-desc">One king, pawns that never move, and an upgrade tree. Landscape.</span>
             </span>
             <span class="mode-go" aria-hidden="true">&rsaquo;</span>
           </button>
@@ -515,6 +523,9 @@
       </div>
     </section>
 
+    <!-- CHESS INCREMENTAL -->
+    <section id="incremental" class="page"></section>
+
     <!-- CHESS x AIR HOCKEY -->
     <section id="hockey" class="page">
       <header class="game-header">
@@ -755,7 +766,7 @@
   <script src="tutorial.js?v=17"></script>
   <script src="lesson.js?v=1"></script>
   <script src="questbar.js?v=1"></script>
-  <script src="updates.js?v=25"></script>
+  <script src="updates.js?v=27"></script>
   <script src="extras.js?v=20"></script>
   <script src="menu.js?v=4"></script>
   <script src="menu2.js?v=6"></script>
@@ -774,8 +785,9 @@
   <script src="learn-skewers.js?v=1"></script>
   <script src="learn.js?v=5"></script>
   <script src="mistakes.js?v=1"></script>
-  <script src="play.js?v=4"></script>
+  <script src="play.js?v=5"></script>
   <script src="dailypuzzle.js?v=2"></script>
   <script src="polish.js?v=1"></script>
+  <script src="incremental.js?v=4"></script>
 </body>
 </html>
