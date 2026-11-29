@@ -1,12 +1,12 @@
 /**
  * Chess Incremental (Variants > Not so chess). One white king on an 8x8 board, enemy pawns that never move.
- * The king moves with a cooldown; capturing a pawn pays pawns, pawns buy upgrades in a branching tree.
- *   up:   income (pawns per capture, lucky and golden pawns, bounty, savings) and spawning (pawns at once, spawn delay, magnet)
- *   down: the king (cooldown, reach, adrenaline, momentum, autopilot)
- * Extras: milestones (+10% income each), Coronation (a reset that gives crowns, +25% income each), a streak counter, pan/zoom on the tree.
+ * Capture pawns to earn pawns, spend them on a short upgrade tree that starts at the bottom and grows upward:
+ *   Pawn Spawning > Double Capture > Capture Multiplier I > II, then it splits:
+ *   left = pawn economy, right = king upgrades, they join again (Royal Court) and lead into Prestige.
+ * Prestige turns your pawns into kings: floor(log10(pawns / 10)), needs 100 pawns. It resets pawns and the tree but keeps prestige upgrades.
  * Landscape only. Saved in localStorage 'localPieces.incremental':
- *   { pawns, owned: { nodeId: 1 }, caught, run (pawns earned since the last Coronation), crowns, crowned, auto }.
- * The king always wears the Retro set and the enemy pawns the Kirikun set, whatever skin is equipped.
+ *   { v, pawns, owned: { nodeId: 1 }, caught, kings, prestiges, mine }.
+ * Base look: Retro king, Kirikun pawns, base board colours. The Skin switch uses your equipped board and piece set instead.
  * LP.incremental.open() shows the page.
  */
 (() => {
@@ -14,57 +14,43 @@
   const LP = (window.LP = window.LP || {});
   const $ = (s, r) => (r || document).querySelector(s);
   const KEY = 'localPieces.incremental';
-  const BASE = { value: 1, cap: 1, delay: 4000, cd: 3000, luck: 0, gold: 0, reach: 1, magnet: 0, refund: 0, mom: 0, bounty: 0, interest: 0, auto: 0 };
-  const LOW = { delay: 1, cd: 1, bounty: 1 };   // for these keys the lowest value wins, for the rest the highest
-  const MILES = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000];   // captures; each gives +10% pawns
-  const CROWN_AT = 2000;   // pawns earned in a run before a Coronation is possible
+  const VER = 3;
+  const BASE = { value: 1, add: 0, mul: 1, cap: 1, delay: 4000, cd: 3000, cdx: 1, ch: 0, reach: 1, shoot: 0 };
+  const AGG = { delay: 'min', cd: 'min', add: 'sum', ch: 'sum', mul: 'mul', cdx: 'mul' };   // anything else: the highest value wins
+  const PRESTIGE_AT = 100;   // pawns needed to prestige
 
   /* ------------------------------------------------------------------ the upgrade tree
-     at = [column, row]; from = the node it hangs from (you must own that first).
-     Rows above the king (negative) are the money branches, rows below are the king branch. */
+     at = [column, row]: row 0 is the bottom and rows go up (negative). from = every node that must be owned first.
+     cur 'king' = paid in kings, pres = kept when you prestige. */
   const NODES = [
-    { id: 'root', n: 'The King', d: 'Where it all starts', cost: 0, at: [0, 0], from: null, fx: {} },
-    // ---- income (top)
-    { id: 'v1', n: 'Double Pawns', d: '2 pawns per capture', cost: 5, at: [1, -3], from: 'root', fx: { value: 2 } },
-    { id: 'v2', n: 'Triple Pawns', d: '3 pawns per capture', cost: 35, at: [2, -3], from: 'v1', fx: { value: 3 } },
-    { id: 'v3', n: 'Pawn Hoard', d: '5 pawns per capture', cost: 180, at: [3, -3], from: 'v2', fx: { value: 5 } },
-    { id: 'v4', n: 'Pawn Empire', d: '8 pawns per capture', cost: 900, at: [4, -3], from: 'v3', fx: { value: 8 } },
-    { id: 'v5', n: 'Pawn Dynasty', d: '13 pawns per capture', cost: 5000, at: [5, -3], from: 'v4', fx: { value: 13 } },
-    { id: 'sv', n: 'Savings', d: 'Each capture also pays 2% of your pawns', cost: 90, at: [2, -4], from: 'v1', fx: { interest: 0.02 } },
-    { id: 'lk', n: 'Lucky Pawn', d: '15% of pawns are worth 5x', cost: 140, at: [3, -4], from: 'v2', fx: { luck: 0.15 } },
-    { id: 'jp', n: 'Jackpot', d: '30% of pawns are worth 5x', cost: 1200, at: [4, -4], from: 'lk', fx: { luck: 0.3 } },
-    { id: 'bo', n: 'Bounty', d: 'Every 10th capture is worth 10x', cost: 2500, at: [5, -4], from: 'jp', fx: { bounty: 10 } },
-    // ---- spawning (top, closer to the king)
-    { id: 'c2', n: 'Two Pawns', d: '2 enemy pawns at once', cost: 12, at: [1, -1], from: 'root', fx: { cap: 2 } },
-    { id: 'c3', n: 'Three Pawns', d: '3 enemy pawns at once', cost: 70, at: [2, -1], from: 'c2', fx: { cap: 3 } },
-    { id: 'c4', n: 'Four Pawns', d: '4 enemy pawns at once', cost: 350, at: [3, -1], from: 'c3', fx: { cap: 4 } },
-    { id: 'c6', n: 'Pawn Swarm', d: '6 enemy pawns at once', cost: 1800, at: [4, -1], from: 'c4', fx: { cap: 6 } },
-    { id: 'c8', n: 'Pawn Plague', d: '8 enemy pawns at once', cost: 9000, at: [5, -1], from: 'c6', fx: { cap: 8 } },
-    { id: 'mg', n: 'Pawn Magnet', d: 'Pawns appear within 2 squares of your king', cost: 220, at: [3, 0], from: 'c3', fx: { magnet: 2 } },
-    { id: 'd1', n: 'Quick Spawn', d: 'Next pawn after 3s', cost: 10, at: [2, -2], from: 'c2', fx: { delay: 3000 } },
-    { id: 'd2', n: 'Quicker Spawn', d: 'Next pawn after 2.2s', cost: 55, at: [3, -2], from: 'd1', fx: { delay: 2200 } },
-    { id: 'd3', n: 'Rapid Spawn', d: 'Next pawn after 1.5s', cost: 260, at: [4, -2], from: 'd2', fx: { delay: 1500 } },
-    { id: 'd4', n: 'Instant-ish', d: 'Next pawn after 0.8s', cost: 1100, at: [5, -2], from: 'd3', fx: { delay: 800 } },
-    { id: 'gd', n: 'Golden Pawn', d: '8% of pawns are golden: worth 10x', cost: 1600, at: [6, -2], from: 'd4', fx: { gold: 0.08 } },
-    // ---- the king (bottom)
-    { id: 'k1', n: 'Quick King', d: 'King cooldown 2.5s', cost: 8, at: [1, 2], from: 'root', fx: { cd: 2500 } },
-    { id: 'k2', n: 'Swift King', d: 'King cooldown 2s', cost: 45, at: [2, 2], from: 'k1', fx: { cd: 2000 } },
-    { id: 'k3', n: 'Fleet King', d: 'King cooldown 1.5s', cost: 200, at: [3, 2], from: 'k2', fx: { cd: 1500 } },
-    { id: 'k4', n: 'Lightning King', d: 'King cooldown 1s', cost: 800, at: [4, 2], from: 'k3', fx: { cd: 1000 } },
-    { id: 'k5', n: 'Blink King', d: 'King cooldown 0.6s', cost: 3500, at: [5, 2], from: 'k4', fx: { cd: 600 } },
-    { id: 'ls', n: 'Long Stride', d: 'The king can also move 2 squares in a straight line', cost: 100, at: [3, 3], from: 'k2', fx: { reach: 2 } },
-    { id: 'rr', n: 'Royal Reach', d: 'Up to 3 squares in a straight line', cost: 700, at: [4, 3], from: 'ls', fx: { reach: 3 } },
-    { id: 'rs', n: 'Royal Sprint', d: 'Up to 5 squares in a straight line', cost: 4000, at: [5, 3], from: 'rr', fx: { reach: 5 } },
-    { id: 'ad', n: 'Adrenaline', d: 'A capture refunds 40% of the cooldown', cost: 500, at: [3, 4], from: 'ls', fx: { refund: 0.4 } },
-    { id: 'mo', n: 'Momentum', d: 'Each capture in a row: cooldown -5% (up to -40%)', cost: 1500, at: [4, 4], from: 'ad', fx: { mom: 0.05 } },
-    { id: 'ap', n: 'Autopilot', d: 'The king moves by itself (switch it on or off above)', cost: 8000, at: [5, 4], from: 'mo', fx: { auto: 1 } },
+    { id: 'root', n: 'Pawn Spawning', d: 'Enemy pawns appear, one at a time', cost: 0, at: [0, 0], from: [], fx: {} },
+    { id: 'dc', n: 'Double Capture', d: '2 pawns per capture instead of 1', cost: 4, at: [0, -1], from: ['root'], fx: { value: 2 } },
+    { id: 'm1', n: 'Capture Multiplier I', d: 'Pawn gain x1.5', cost: 6, at: [0, -2], from: ['dc'], fx: { mul: 1.5 } },
+    { id: 'm2', n: 'Capture Multiplier II', d: 'Pawn gain x1.5 again', cost: 10, at: [0, -3], from: ['m1'], fx: { mul: 1.5 } },
+    // left: pawn economy
+    { id: 'e1', n: 'Faster Spawn', d: 'Next pawn after 3s', cost: 15, at: [-1, -4], from: ['m2'], fx: { delay: 3000 } },
+    { id: 'e2', n: 'More Pawns', d: '2 enemy pawns at once', cost: 30, at: [-1, -5], from: ['e1'], fx: { cap: 2 } },
+    { id: 'e3', n: 'Pawn Stack', d: '+1 pawn on every capture', cost: 60, at: [-1, -6], from: ['e2'], fx: { add: 1 } },
+    { id: 'e4', n: 'Pawn Press', d: 'Pawn gain x1.5', cost: 120, at: [-1, -7], from: ['e3'], fx: { mul: 1.5 } },
+    // right: king
+    { id: 'k1', n: 'Quick King', d: 'King cooldown 2.5s', cost: 15, at: [1, -4], from: ['m2'], fx: { cd: 2500 } },
+    { id: 'k2', n: 'Spare Step', d: '+1 move before the cooldown starts', cost: 35, at: [1, -5], from: ['k1'], fx: { ch: 1 } },
+    { id: 'k3', n: 'Swift King', d: 'King cooldown 1.8s', cost: 70, at: [1, -6], from: ['k2'], fx: { cd: 1800 } },
+    { id: 'k4', n: 'Long Stride', d: 'The king can also move 2 squares in a straight line', cost: 130, at: [1, -7], from: ['k3'], fx: { reach: 2 } },
+    // the paths join again
+    { id: 'rc', n: 'Royal Court', d: '3 enemy pawns at once, next pawn after 2s', cost: 400, at: [0, -8], from: ['e4', 'k4'], fx: { cap: 3, delay: 2000 } },
+    // prestige
+    { id: 'pr', n: 'Prestige', d: 'Trade your pawns for kings (resets pawns and this tree)', cost: 100, at: [0, -9], from: ['rc'], fx: {} },
+    { id: 'p1', n: 'Royal Decree', d: 'Pawn gain x1.5 forever. King cooldown x1.25 longer, but +1 move before it', cost: 1, cur: 'king', pres: true, at: [0, -10], from: ['pr'], fx: { mul: 1.5, cdx: 1.25, ch: 1 } },
+    { id: 'p2', n: 'Second Decree', d: 'Opens a new upgrade on the pawn side', cost: 1, cur: 'king', pres: true, at: [0, -11], from: ['p1'], fx: {} },
+    { id: 'sh', n: 'Shooter Pawns', d: '25% of pawns are Shooters', more: 'A Shooter Pawn is worth 2 extra pawns when captured, but every 5s it fires a bouncy pawn (3 bounces). If that hits your king you lose half of what capturing the Shooter would have paid', cost: 150, at: [-1, -11], from: ['p2'], fx: { shoot: 0.25 } },
   ];
   const byId = {}; NODES.forEach((x) => { byId[x.id] = x; });
 
   /* ------------------------------------------------------------------ saved state */
-  const fresh0 = () => ({ pawns: 0, owned: { root: 1 }, caught: 0, run: 0, crowns: 0, crowned: 0, auto: 1 });
+  const fresh0 = () => ({ v: VER, pawns: 0, owned: { root: 1 }, caught: 0, kings: 0, prestiges: 0, mine: 0 });
   let S = fresh0();
-  try { const x = JSON.parse(localStorage.getItem(KEY)); if (x && x.owned) S = Object.assign(S, x); } catch (e) { /* ignore */ }
+  try { const x = JSON.parse(localStorage.getItem(KEY)); if (x && x.owned && x.v === VER) S = Object.assign(S, x); } catch (e) { /* ignore */ }
   S.owned.root = 1;
   Object.keys(S.owned).forEach((k) => { if (!byId[k]) delete S.owned[k]; });
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* ignore */ } };
@@ -73,16 +59,19 @@
     NODES.forEach((x) => {
       if (!S.owned[x.id]) return;
       Object.keys(x.fx).forEach((k) => {
-        const v = x.fx[k];
-        if (LOW[k]) o[k] = o[k] ? Math.min(o[k], v) : v;
+        const v = x.fx[k], a = AGG[k];
+        if (a === 'min') o[k] = Math.min(o[k], v);
+        else if (a === 'sum') o[k] += v;
+        else if (a === 'mul') o[k] *= v;
         else o[k] = Math.max(o[k], v);
       });
     });
+    o.cdTime = o.cd * o.cdx;       // cooldown after the last move
+    o.moves = 1 + o.ch;            // moves before the cooldown starts
     return o;
   }
-  const miles = () => MILES.filter((m) => S.caught >= m).length;
-  const mult = () => (1 + 0.1 * miles()) * (1 + 0.25 * S.crowns);
-  const crownsFor = () => Math.floor(Math.sqrt(S.run / 1000));
+  const gainOf = (s, extra) => Math.max(1, Math.round((s.value + s.add + (extra || 0)) * s.mul));   // extra = flat base pawns (Shooters)
+  const kingsFor = () => (S.pawns >= PRESTIGE_AT ? Math.floor(Math.log10(S.pawns / 10)) : 0);
   const fmt = (n) => {
     n = Math.floor(n);
     if (n < 10000) return String(n);
@@ -90,23 +79,92 @@
     while (v >= 1000 && i < u.length - 1) { v /= 1000; i++; }
     return (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2)).replace(/\.?0+$/, '') + u[i];
   };
-  const secs = (ms) => (ms / 1000).toFixed(1).replace(/\.0$/, '') + 's';
+  const secs = (ms) => (ms / 1000).toFixed(2).replace(/0+$/, '').replace(/\.$/, '') + 's';
 
-  /* ------------------------------------------------------------------ pieces: always the Retro king and the Kirikun pawns */
-  const SHEETS = { king: 'pk-retro-hd.png', pawn: 'pk-kirikun-hd.png' };
-  const pieceCss = (kind) => (kind === 'king' ? `background-image:url(${SHEETS.king});background-position:${(3 / 11) * 100}% 50%` : `background-image:url(${SHEETS.pawn});background-position:${(6 / 11) * 100}% 50%`);
+  /* ------------------------------------------------------------------ pieces */
+  /** base look: Retro king and Kirikun pawns. With the Skin switch on: the equipped piece set, when it is a picture set (12 cells, white first) */
+  function pieceCss(kind) {
+    const v = S.mine ? getComputedStyle(document.documentElement).getPropertyValue('--sheet').trim() : '';
+    const own = v && v !== 'none';
+    const img = own ? v : 'url(' + (kind === 'king' ? 'pk-retro-hd.png' : 'pk-kirikun-hd.png') + ')';
+    // king = white king (cell 3); pawn = black pawn (cell 6). The Retro and Kirikun sheets share this layout
+    return `background-image:${img};background-position:${((kind === 'king' ? 3 : 6) / 11) * 100}% 50%`;
+  }
+
+  /* ------------------------------------------------------------------ sound (synthesised; follows the Settings sound switch and volume) */
+  let ac = null, nbuf = null;
+  const sAt = {};
+  function audio() {
+    try {
+      if (LP.prefs && LP.prefs.get('sound') === false) return null;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      if (!ac) ac = new AC();
+      if (ac.state === 'suspended') ac.resume();
+      return ac;
+    } catch (e) { return null; }
+  }
+  const vol = () => { const v = LP.prefs ? LP.prefs.get('volume') : 0.6; return Math.max(0, Math.min(1, v == null ? 0.6 : v)); };
+  function tone(c, t, f0, f1, dur, type, g) {
+    const o = c.createOscillator(), a = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    a.gain.setValueAtTime(0.0001, t); a.gain.exponentialRampToValueAtTime(Math.max(0.0002, g), t + 0.012); a.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(a); a.connect(c.destination); o.start(t); o.stop(t + dur + 0.02);
+  }
+  /** a short filtered noise burst (a tap or a thud) */
+  function noise(c, t, freq, dur, g, kind) {
+    if (!nbuf) { nbuf = c.createBuffer(1, Math.floor(c.sampleRate * 0.4), c.sampleRate); const d = nbuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    const src = c.createBufferSource(), f = c.createBiquadFilter(), a = c.createGain();
+    src.buffer = nbuf; f.type = kind; f.frequency.value = freq;
+    a.gain.setValueAtTime(Math.max(0.0002, g), t); a.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f); f.connect(a); a.connect(c.destination); src.start(t, Math.random() * 0.1); src.stop(t + dur + 0.02);
+  }
+  const SFX = {
+    move: (c, t, g) => { tone(c, t, 420, 300, 0.07, 'triangle', g * 0.5); noise(c, t, 1400, 0.03, g * 0.25, 'bandpass'); },
+    capture: (c, t, g, n) => { const r = 1 + Math.min(8, n || 0) * 0.05; tone(c, t, 520 * r, 340 * r, 0.09, 'square', g * 0.3); tone(c, t + 0.07, 780 * r, 1040 * r, 0.12, 'triangle', g * 0.45); noise(c, t, 2200, 0.04, g * 0.2, 'highpass'); },
+    spawn: (c, t, g) => { tone(c, t, 240, 420, 0.1, 'sine', g * 0.4); },
+    spawnShooter: (c, t, g) => { tone(c, t, 200, 420, 0.12, 'sawtooth', g * 0.22); tone(c, t + 0.1, 420, 200, 0.12, 'sawtooth', g * 0.22); },
+    ready: (c, t, g) => { tone(c, t, 880, 1180, 0.08, 'sine', g * 0.3); },
+    deny: (c, t, g) => { tone(c, t, 160, 110, 0.14, 'square', g * 0.22); },
+    buy: (c, t, g) => { tone(c, t, 660, 660, 0.08, 'triangle', g * 0.45); tone(c, t + 0.07, 880, 880, 0.08, 'triangle', g * 0.45); tone(c, t + 0.14, 1320, 1320, 0.16, 'triangle', g * 0.45); },
+    prestige: (c, t, g) => { [392, 523, 659, 784, 1047, 1319].forEach((f, i) => tone(c, t + i * 0.09, f, f, 0.22, 'triangle', g * 0.45)); },
+    fire: (c, t, g) => { tone(c, t, 1100, 260, 0.16, 'square', g * 0.22); },
+    bounce: (c, t, g) => { tone(c, t, 700, 520, 0.05, 'triangle', g * 0.3); },
+    hurt: (c, t, g) => { tone(c, t, 180, 60, 0.28, 'sawtooth', g * 0.55); noise(c, t, 500, 0.18, g * 0.5, 'lowpass'); },
+  };
+  /** play a sound (gated so a burst of events cannot pile up) */
+  function sfx(name, arg) {
+    const now = performance.now();
+    if (now - (sAt[name] || 0) < 50) return;
+    sAt[name] = now;
+    const c = audio(); if (!c) return;
+    try { SFX[name](c, c.currentTime, vol() * 0.6, arg); } catch (e) { /* sound is optional */ }
+  }
 
   /* ------------------------------------------------------------------ the game */
-  let st = null;   // { king, pawns: [{sq, g}], pending: [time], cd, cdMax, T, last, streak, lastCap }
-  let raf = 0, built = false, sel = "", zoom = 0.72;
+  let st = null;   // { king, pawns: [{sq}], pending: [time], cd, cdMax, ch, T, last }
+  let raf = 0, built = false, sel = '', zoom = 0.8;
 
   const sqIdx = (f, r) => r * 8 + f;
   function fresh() {
     const s = stats();
-    st = { king: sqIdx(4, 0), pawns: [], pending: [], cd: 0, cdMax: s.cd, T: 0, last: 0, streak: 0, lastCap: 0 };
-    for (let i = 0; i < s.cap; i++) st.pending.push(i * 400);
+    st = { king: sqIdx(4, 0), pawns: [], pending: [], shots: [], cd: 0, cdMax: s.cdTime, ch: s.moves, T: 0, last: 0 };
+    for (let i = 0; i < s.cap; i++) queue(600 + i * 400);
+    const sh = $('#inc-shots'); if (sh) sh.innerHTML = '';
+    document.querySelectorAll('#inc-board .inc-sp').forEach((e) => e.remove());
   }
-  const cdNow = () => { const s = stats(); return Math.max(150, s.cd * (1 - Math.min(0.4, s.mom * st.streak))); };
+  /** a random empty square (no king, pawn or other waiting pawn), or -1 */
+  function pick() {
+    const taken = new Set([st.king].concat(st.pawns.map((p) => p.sq), st.pending.map((p) => p.sq)));
+    const free = [];
+    for (let q = 0; q < 64; q++) if (!taken.has(q)) free.push(q);
+    return free.length ? free[Math.floor(Math.random() * free.length)] : -1;
+  }
+  /** the next pawn: its square is chosen now and fills up (like the king's cooldown) until it appears */
+  function queue(delay) {
+    const sq = pick();
+    if (sq >= 0) st.pending.push({ at: st.T + delay, start: st.T, sq });
+  }
 
   function build() {
     if (built) return;
@@ -116,12 +174,13 @@
       <header class="game-header">
         <button id="inc-back" class="text-btn" aria-label="Back to menu">&larr; Menu</button>
         <span class="mode-title">Chess Incremental</span>
-        <span class="inc-cur"><span class="inc-crown hidden" id="inc-crown" title="Crowns: +25% pawns each">&#9819; <b id="inc-crowns">0</b></span><span title="Pawns"><i class="inc-pawn" style="${pieceCss('pawn')}"></i><b id="inc-pawns">0</b></span></span>
+        <span class="inc-cur"><span class="inc-crown hidden" id="inc-crown" title="Kings from prestige">&#9818; <b id="inc-kings">0</b></span><span title="Pawns"><i class="inc-pawn" id="inc-pic" style="${pieceCss('pawn')}"></i><b id="inc-pawns">0</b></span></span>
       </header>
       <div class="inc-main">
         <div class="inc-left">
           <div class="inc-boardwrap">
             <div class="inc-board" id="inc-board" aria-label="Board"></div>
+            <div class="inc-shots" id="inc-shots"></div>
             <span class="inc-chip hidden" id="inc-streak"></span>
           </div>
           <p class="inc-hint" id="inc-hint">Tap a square next to your king to move. Capture pawns to earn pawns.</p>
@@ -130,10 +189,9 @@
           <div class="inc-tree-head">
             <b>Upgrades</b>
             <span class="inc-btns">
-              <button type="button" class="inc-tb" id="inc-auto" hidden>Auto: on</button>
+              <button type="button" class="inc-tb" id="inc-skin" title="Base look or your equipped board and pieces">Skin: base</button>
               <button type="button" class="inc-tb" id="inc-zm" aria-label="Zoom out">&minus;</button>
               <button type="button" class="inc-tb" id="inc-zp" aria-label="Zoom in">+</button>
-              <button type="button" class="inc-tb" id="inc-crownbtn">Coronation</button>
               <button type="button" class="inc-tb" id="inc-reset">Reset</button>
             </span>
           </div>
@@ -150,46 +208,59 @@
     bd.addEventListener('click', (e) => { const q = e.target.closest('.square'); if (q) tap(+q.dataset.s); });
     $('#inc-back').addEventListener('click', close);
     $('#inc-reset').addEventListener('click', () => {
-      if (!window.confirm('Reset Chess Incremental? You lose everything: pawns, upgrades, crowns and milestones.')) return;
-      S = fresh0(); save(); sel = ''; fresh(); renderTree(); paint();
+      if (!window.confirm('Reset Chess Incremental? You lose everything: pawns, upgrades and kings.')) return;
+      const m = S.mine; S = fresh0(); S.mine = m; save(); sel = ''; fresh(); renderTree(); paint();
     });
-    $('#inc-crownbtn').addEventListener('click', coronate);
-    $('#inc-auto').addEventListener('click', () => { S.auto = S.auto ? 0 : 1; save(); head(); });
+    $('#inc-skin').addEventListener('click', () => { S.mine = S.mine ? 0 : 1; save(); skin(); });
     $('#inc-zm').addEventListener('click', () => setZoom(zoom - 0.15));
     $('#inc-zp').addEventListener('click', () => setZoom(zoom + 0.15));
     buildTree();
     panning();
   }
+  /** base board colours and pieces, or the equipped ones */
+  function skin() {
+    const bd = $('#inc-board'); if (!bd) return;
+    bd.classList.toggle('base', !S.mine);
+    $('#inc-skin').textContent = 'Skin: ' + (S.mine ? 'mine' : 'base');
+    const pic = $('#inc-pic'); if (pic) pic.setAttribute('style', pieceCss('pawn'));
+    bd.querySelectorAll('.inc-pc').forEach((e) => e.remove());
+    paint(); renderTree();
+  }
 
-  /* ------------------------------------------------------------------ the tree: connected nodes, branching up and down from the king */
-  const CW = 156, RH = 104, PAD = 80;
-  const X = (c) => PAD + c * CW;
-  let minR = 0, maxR = 0;
+  /* ------------------------------------------------------------------ the tree: starts at the bottom and grows upward */
+  const CW = 178, RH = 108, PAD = 84;
+  let minR = 0, maxR = 0, minC = 0;
+  const X = (c) => PAD + (c - minC) * CW;
   const Y = (r) => PAD + (r - minR) * RH;
+  const owns = (id) => !!S.owned[id];
+  /** a card shows once any card before it on its path is owned (Prestige's reward shows together with Prestige) */
+  const visible = (x) => x.id === 'root' || owns(x.id) || (x.id === 'p1' ? visible(byId.pr) : x.from.some(owns));
+  const unlocked = (x) => x.id === 'p1' || x.from.every(owns);
+  const wallet = (x) => (x.cur === 'king' ? S.kings : S.pawns);
+  const canBuy = (x) => !!x && !owns(x.id) && unlocked(x) && wallet(x) >= x.cost && (x.id !== 'pr' || kingsFor() >= 1);
   function buildTree() {
     const cv = $('#inc-canvas');
     minR = Math.min(...NODES.map((x) => x.at[1])); maxR = Math.max(...NODES.map((x) => x.at[1]));
+    minC = Math.min(...NODES.map((x) => x.at[0]));
     const maxC = Math.max(...NODES.map((x) => x.at[0]));
     const W = X(maxC) + PAD, H = Y(maxR) + PAD;
     cv.style.width = W + 'px'; cv.style.height = H + 'px';
     let lines = '', nodes = '';
     NODES.forEach((x) => {
-      if (x.from) {
-        const p = byId[x.from], x0 = X(p.at[0]), y0 = Y(p.at[1]), x1 = X(x.at[0]), y1 = Y(x.at[1]), mx = (x0 + x1) / 2;
-        lines += `<path data-l="${x.id}" d="M${x0} ${y0} C ${mx} ${y0}, ${mx} ${y1}, ${x1} ${y1}"/>`;
-      }
+      x.from.forEach((f) => {
+        const p = byId[f], x0 = X(p.at[0]), y0 = Y(p.at[1]), x1 = X(x.at[0]), y1 = Y(x.at[1]), my = (y0 + y1) / 2;
+        lines += `<path data-l="${x.id}" data-f="${f}" d="M${x0} ${y0} C ${x0} ${my}, ${x1} ${my}, ${x1} ${y1}"/>`;
+      });
       nodes += `<button type="button" class="inc-node${x.id === 'root' ? ' root' : ''}" data-n="${x.id}" style="left:${X(x.at[0])}px;top:${Y(x.at[1])}px"><span class="in-t"></span><span class="in-d"></span><span class="in-c"></span></button>`;
     });
-    // labels for the branches
-    const lab = (t, c, r) => `<span class="inc-lab" style="left:${X(c)}px;top:${Y(r) - 62}px">${t}</span>`;
-    nodes += lab('MONEY', 3, -4) + lab('SPAWNING', 3.5, -2) + lab('KING', 3, 2);
     cv.innerHTML = `<svg class="inc-lines" width="${W}" height="${H}">${lines}</svg>${nodes}`;
     cv.addEventListener('click', (e) => {
       const b = e.target.closest('.inc-node');
       if (!b) return;
-      const id = b.dataset.n;
-      if (sel === id && canBuy(byId[id])) { buy(id); return; }   // tap the selected node again to buy it
+      const id = b.dataset.n, x = byId[id];
+      if (sel === id && canBuy(x)) { buy(id); return; }   // tap the selected card again to buy it
       sel = id; renderTree();
+      if (!owns(id) && !canBuy(x)) { sfx('deny'); const nb = $(`.inc-node[data-n="${id}"]`); nb.classList.add('bad'); setTimeout(() => nb.classList.remove('bad'), 650); }   // tapped while it can't be afforded: red flash
     });
     renderTree();
   }
@@ -203,12 +274,13 @@
     sz.style.width = w0 * zoom + 'px'; sz.style.height = h0 * zoom + 'px';
     sc.scrollLeft = cx * w0 * zoom - sc.clientWidth / 2; sc.scrollTop = cy * h0 * zoom - sc.clientHeight / 2;
   }
-  /** shows the king node at the left middle at the start */
+  /** the tree starts at the bottom, so show the bottom of it with the start card centred */
   function home() {
     setZoom(zoom);
     const sc = $('#inc-scroll');
     if (!sc) return;
-    sc.scrollLeft = 0; sc.scrollTop = Math.max(0, Y(0) * zoom - sc.clientHeight / 2);
+    sc.scrollLeft = Math.max(0, X(0) * zoom - sc.clientWidth / 2);
+    sc.scrollTop = Math.max(0, Y(0) * zoom + 70 * zoom - sc.clientHeight);
   }
   /** drag the tree with a mouse (a finger already scrolls it) */
   function panning() {
@@ -219,64 +291,78 @@
     window.addEventListener('pointerup', () => { d = null; });
     window.addEventListener('resize', () => { if (built) setZoom(zoom); });
   }
-  const canBuy = (x) => !!x && !S.owned[x.id] && !!S.owned[x.from] && S.pawns >= x.cost;
+  const costHtml = (x) => {
+    if (x.id === 'root') return 'Start';
+    if (owns(x.id)) return 'Owned';
+    if (x.id === 'pr') { const g = kingsFor(); return g ? `+${g} king${g > 1 ? 's' : ''}` : `Needs ${x.cost} pawns`; }
+    if (x.cur === 'king') return `&#9818; ${x.cost} king${x.cost > 1 ? 's' : ''}`;
+    return `<i class="inc-pawn" style="${pieceCss('pawn')}"></i>${fmt(x.cost)}`;
+  };
   function renderTree() {
     NODES.forEach((x) => {
       const b = $(`.inc-node[data-n="${x.id}"]`);
       if (!b) return;
-      const own = !!S.owned[x.id], open = !!S.owned[x.from] || x.id === 'root';
-      b.className = 'inc-node' + (x.id === 'root' ? ' root' : '') + ' ' + (own ? 'own' : open ? (S.pawns >= x.cost ? 'can' : 'open') : 'lock') + (sel === x.id ? ' sel' : '');
-      $('.in-t', b).textContent = open || own ? x.n : '???';
-      $('.in-d', b).textContent = open || own ? x.d : 'Unlock the one before it first';
-      $('.in-c', b).innerHTML = own ? 'Owned' : open ? `<i class="inc-pawn" style="${pieceCss('pawn')}"></i>${fmt(x.cost)}` : '';
+      const own = owns(x.id), vis = visible(x);
+      const bad = b.classList.contains('bad');
+      const state = own ? 'own' : !vis ? 'lock hidden' : canBuy(x) ? 'can' : 'open';
+      b.className = 'inc-node' + (x.id === 'root' ? ' root' : '') + (x.id === 'pr' || x.cur === 'king' ? ' kg' : '') + ' ' + state + (sel === x.id ? ' sel' : '') + (bad ? ' bad' : '');
+      $('.in-t', b).textContent = x.n;
+      $('.in-d', b).textContent = x.d;
+      $('.in-c', b).innerHTML = costHtml(x);
     });
     document.querySelectorAll('.inc-lines path').forEach((p) => {
-      const x = byId[p.dataset.l];
-      p.setAttribute('class', S.owned[x.id] ? 'own' : S.owned[x.from] ? 'open' : '');
+      const x = byId[p.dataset.l], f = p.dataset.f;
+      const show = visible(x) && (owns(f) || (f === 'pr' && visible(byId.pr)));
+      p.setAttribute('class', !show ? 'hidden' : owns(x.id) ? 'own' : 'open');
     });
     info(); head();
   }
   function info() {
     const el = $('#inc-info');
     const x = byId[sel];
-    if (!x) { el.innerHTML = '<span class="ii-m">Tap an upgrade to see what it does. Tap it again to buy it. Drag or pinch-scroll to look around, + and &minus; zoom.</span>'; return; }
-    const own = !!S.owned[x.id], open = !!S.owned[x.from];
+    if (!x || !visible(x)) { el.innerHTML = '<span class="ii-m">Tap an upgrade to see what it does. Tap it again to buy it. Drag to look around, + and &minus; zoom.</span>'; return; }
     let r;
-    if (own) r = '<span class="ii-ok">Owned</span>';
-    else if (!open) r = `<span class="ii-m">Needs <b>${byId[x.from].n}</b> first</span>`;
-    else if (S.pawns >= x.cost) r = `<button type="button" class="inc-buy" id="inc-buy">Buy &middot; <i class="inc-pawn" style="${pieceCss('pawn')}"></i>${fmt(x.cost)}</button>`;
-    else r = `<span class="ii-m">Need <b>${fmt(x.cost - S.pawns)}</b> more pawns (${fmt(x.cost)})</span>`;
-    el.innerHTML = `<span class="ii-t"><b>${open || own ? x.n : '???'}</b> ${open || own ? x.d : ''}</span><span class="ii-r">${r}</span>`;
+    if (owns(x.id)) r = '<span class="ii-ok">Owned</span>';
+    else if (!unlocked(x)) r = `<span class="ii-m">Needs <b>${x.from.filter((f) => !owns(f)).map((f) => byId[f].n).join(' and ')}</b> first</span>`;
+    else if (x.id === 'pr') r = kingsFor() >= 1 ? `<button type="button" class="inc-buy" id="inc-buy">Prestige &middot; +${kingsFor()} &#9818;</button>` : `<span class="ii-m">Need <b>${x.cost - S.pawns}</b> more pawns (${x.cost})</span>`;
+    else if (wallet(x) >= x.cost) r = `<button type="button" class="inc-buy" id="inc-buy">Buy &middot; ${costHtml(x)}</button>`;
+    else r = `<span class="ii-m">Need <b>${fmt(x.cost - wallet(x))}</b> more ${x.cur === 'king' ? 'kings' : 'pawns'} (${fmt(x.cost)})</span>`;
+    const extra = x.id === 'pr' ? ' Kings = floor(log10(pawns / 10)).' : '';
+    el.innerHTML = `<span class="ii-t"><b>${x.n}</b> ${x.more || x.d}.${extra}</span><span class="ii-r">${r}</span>`;
     const bb = $('#inc-buy'); if (bb) bb.onclick = () => buy(x.id);
   }
   function head() {
-    const s = stats(), m = mult();
-    $('#inc-stats').innerHTML = `<span><b>${fmt(Math.round(s.value * m))}</b>/capture</span><span><b>${s.cap}</b> pawn${s.cap > 1 ? 's' : ''}</span><span><b>${secs(s.delay)}</b> spawn</span><span><b>${secs(s.cd)}</b> king</span>${s.reach > 1 ? `<span>reach <b>${s.reach}</b></span>` : ''}<span>${S.caught} captured</span>`
-      + (miles() < MILES.length ? `<span class="inc-ms" title="Each milestone gives +10% pawns"><i style="width:${Math.min(100, (S.caught - (MILES[miles() - 1] || 0)) / (MILES[miles()] - (MILES[miles() - 1] || 0)) * 100)}%"></i><em>${miles()}/${MILES.length} milestones · next at ${MILES[miles()]}</em></span>` : '<span>All milestones done</span>');
-    const ab = $('#inc-auto'); ab.hidden = !S.owned.ap; ab.textContent = 'Auto: ' + (S.auto ? 'on' : 'off');
-    const cb = $('#inc-crownbtn'), g = crownsFor();
-    cb.disabled = S.run < CROWN_AT; cb.textContent = S.run < CROWN_AT ? `Coronation ${fmt(S.run)}/${fmt(CROWN_AT)}` : `Coronation +${g}`;
-    cb.classList.toggle('go', S.run >= CROWN_AT);
-    $('#inc-crowns').textContent = S.crowns; $('#inc-crown').classList.toggle('hidden', !S.crowns);
+    const s = stats();
+    $('#inc-stats').innerHTML = `<span><b>${fmt(gainOf(s))}</b>/capture</span><span><b>${s.cap}</b> pawn${s.cap > 1 ? 's' : ''} at once</span><span><b>${secs(s.delay)}</b> spawn</span><span><b>${secs(s.cdTime)}</b> king</span>${s.moves > 1 ? `<span><b>${s.moves}</b> moves per cooldown</span>` : ''}${s.reach > 1 ? `<span>reach <b>${s.reach}</b></span>` : ''}${s.shoot ? `<span><b>${Math.round(s.shoot * 100)}%</b> shooters</span>` : ''}<span>${S.caught} captured</span>`;
+    $('#inc-kings').textContent = S.kings; $('#inc-crown').classList.toggle('hidden', !S.kings && !S.prestiges);
   }
   function buy(id) {
     const x = byId[id];
-    if (!canBuy(x)) { shake($(`.inc-node[data-n="${id}"]`)); return; }
-    S.pawns -= x.cost; S.owned[id] = 1; save();
+    if (!canBuy(x)) { sfx('deny'); shake($(`.inc-node[data-n="${id}"]`)); return; }
+    if (id === 'pr') { prestige(); return; }
+    if (x.cur === 'king') S.kings -= x.cost; else S.pawns -= x.cost;
+    S.owned[id] = 1; save(); sfx('buy');
     const s = stats();
-    if (x.fx.cd) st.cdMax = s.cd;
-    if (x.fx.cap) while (st.pawns.length + st.pending.length < s.cap) st.pending.push(st.T + 500);
+    st.cdMax = s.cdTime;
+    if (x.fx.ch && st.cd <= 0) st.ch = Math.min(s.moves, st.ch + x.fx.ch);
+    if (x.fx.cap) while (st.pawns.length + st.pending.length < s.cap && pick() >= 0) queue(500);
     renderTree(); paint();
     const b = $(`.inc-node[data-n="${id}"]`); if (b) { b.classList.remove('bought'); void b.offsetWidth; b.classList.add('bought'); }
   }
   function shake(el) { if (!el) return; el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); }
-  /** Coronation: start again with nothing, but keep crowns (+25% pawns each) and your milestones */
-  function coronate() {
-    const g = crownsFor();
-    if (S.run < CROWN_AT || g < 1) return;
-    if (!window.confirm(`Coronation: you lose your pawns and upgrades, and get ${g} crown${g > 1 ? 's' : ''} (+${g * 25}% pawns, for good). Do it?`)) return;
-    S.crowns += g; S.crowned++; S.pawns = 0; S.run = 0; S.owned = { root: 1 }; sel = '';
+  /** Prestige: pawns become kings, pawns and the normal upgrades reset, prestige upgrades stay */
+  function prestige() {
+    const g = kingsFor();
+    if (g < 1) return;
+    if (!window.confirm(`Prestige: your ${fmt(S.pawns)} pawns become ${g} king${g > 1 ? 's' : ''}. Pawns and the normal upgrades reset, prestige upgrades stay. Do it?`)) return;
+    const keep = { root: 1 };
+    NODES.forEach((x) => { if (x.pres && owns(x.id)) keep[x.id] = 1; });
+    S.kings += g; S.prestiges++; S.pawns = 0; S.owned = keep; sel = '';
     save(); fresh(); renderTree(); paint();
+    sfx('prestige');
+    toast(`Prestige! +${g} king${g > 1 ? 's' : ''}`);
+    const sc = $('#inc-scroll');   // show the king upgrades you can now buy, at the top of the tree
+    if (sc && !owns('p1')) { sel = 'p1'; renderTree(); sc.scrollTop = Math.max(0, Y(byId.p1.at[1]) * zoom - sc.clientHeight / 2); }
   }
 
   /* ------------------------------------------------------------------ playing */
@@ -290,31 +376,29 @@
     if (!st) return;
     const s = stats();
     if (!reaches(st.king, sq, s.reach)) return;
-    if (st.cd > 0) { shake($('.inc-king')); return; }
+    if (st.cd > 0) { sfx('deny'); shake($('.inc-king')); return; }
     go(sq);
-    const h = $('#inc-hint'); if (h && S.caught > 2) h.textContent = 'Longer reach, faster cooldowns and more pawns are in the tree on the right.';
+    const h = $('#inc-hint'); if (h && S.caught > 2) h.textContent = 'Upgrades are in the tree on the right: it starts at the bottom and grows upward.';
   }
   function go(sq) {
     const s = stats();
     const i = st.pawns.findIndex((p) => p.sq === sq);
     st.king = sq;
-    let refund = 0;
     if (i >= 0) {
       const p = st.pawns.splice(i, 1)[0];
       S.caught++;
-      st.streak = st.T - st.lastCap < 8000 ? st.streak + 1 : 1; st.lastCap = st.T;
-      const lucky = s.luck && Math.random() < s.luck, bounty = s.bounty && S.caught % s.bounty === 0;
-      let gain = s.value * (lucky ? 5 : 1) * (p.g ? 10 : 1) * (bounty ? 10 : 1);
-      gain = Math.max(1, Math.round(gain * mult() + (s.interest ? Math.min(S.pawns * s.interest, s.value * mult() * 20) : 0)));
-      S.pawns += gain; S.run += gain; save();
-      st.pending.push(st.T + s.delay);
-      pop(sq, '+' + fmt(gain) + (bounty ? ' bounty!' : p.g ? ' golden!' : lucky ? ' lucky!' : ''), p.g || bounty ? 'gold' : lucky ? 'lucky' : '');
+      const gain = gainOf(s, p.sh ? 2 : 0);
+      S.pawns += gain; save();
+      queue(s.delay);
+      pop(sq, '+' + fmt(gain), p.sh ? 'lucky' : '');
+      sfx('capture', Math.min(8, st.combo = (st.T - (st.lastCap || -1e9) < 3000 ? (st.combo || 0) + 1 : 0))); st.lastCap = st.T;
       burst(sq);
-      if (MILES.includes(S.caught)) toast(`Milestone! ${S.caught} captured: +10% pawns`);
-      refund = s.refund;
       renderTree();
     }
-    st.cdMax = cdNow(); st.cd = st.cdMax * (1 - refund);
+    if (i < 0) sfx('move');
+    st.ch--;   // a move used; when none are left the cooldown starts
+    st.cdMax = s.cdTime;
+    st.cd = st.ch > 0 ? 0 : st.cdMax;
     paint();
   }
   function toast(t) {
@@ -337,55 +421,78 @@
       cell.appendChild(e); setTimeout(() => e.remove(), 520);
     }
   }
-  function spawn() {
-    const s = stats();
-    let free = [];
-    for (let q = 0; q < 64; q++) if (q !== st.king && !st.pawns.some((p) => p.sq === q)) free.push(q);
-    if (s.magnet) { const near = free.filter((q) => Math.max(Math.abs((q & 7) - (st.king & 7)), Math.abs((q >> 3) - (st.king >> 3))) <= s.magnet); if (near.length) free = near; }
-    if (!free.length) return;
-    st.pawns.push({ sq: free[Math.floor(Math.random() * free.length)], g: !!(s.gold && Math.random() < s.gold) });
+  /** a waiting pawn appears (if the king stands there it takes another free square) */
+  function spawnAt(sq) {
+    if (sq === st.king || st.pawns.some((p) => p.sq === sq)) { sq = pick(); if (sq < 0) return; }
+    const sh = Math.random() < stats().shoot;
+    st.pawns.push({ sq, sh, next: st.T + 5000 });
+    sfx(sh ? 'spawnShooter' : 'spawn');
   }
-  /** Autopilot: head for the nearest pawn */
-  function autoStep() {
-    if (!st.pawns.length) return;
-    const s = stats();
-    let best = null, bd = 1e9;
-    for (let q = 0; q < 64; q++) {
-      if (!reaches(st.king, q, s.reach)) continue;
-      const hit = st.pawns.some((p) => p.sq === q);
-      let d = 1e9;
-      st.pawns.forEach((p) => { d = Math.min(d, Math.max(Math.abs((q & 7) - (p.sq & 7)), Math.abs((q >> 3) - (p.sq >> 3)))); });
-      if (hit) d = -1;
-      if (d < bd) { bd = d; best = q; }
+  /** a Shooter fires a bouncy pawn from its square in a random diagonal-ish direction; it vanishes after 3 bounces */
+  function fire(p, s) {
+    const a = (20 + Math.random() * 50) * Math.PI / 180, qd = Math.floor(Math.random() * 4);
+    const vx = Math.cos(a) * (qd & 1 ? -1 : 1) * 3.2, vy = Math.sin(a) * (qd & 2 ? -1 : 1) * 3.2;   // squares per second
+    const el = document.createElement('i'); el.className = 'inc-shot'; el.setAttribute('style', pieceCss('pawn'));
+    const w = $('#inc-shots'); if (w) w.appendChild(el);
+    sfx('fire');
+    st.shots.push({ x: (p.sq & 7) + 0.5, y: (p.sq >> 3) + 0.5, vx, vy, b: 0, loss: gainOf(s, 2) / 2, el });
+  }
+  /** moves the bouncy pawns, bounces them off the walls and checks for the king */
+  function moveShots(dt) {
+    const k = { x: (st.king & 7) + 0.5, y: (st.king >> 3) + 0.5 };
+    for (let i = st.shots.length - 1; i >= 0; i--) {
+      const h = st.shots[i];
+      h.x += h.vx * dt / 1000; h.y += h.vy * dt / 1000;
+      let hit = false;
+      if (h.x < 0.35) { h.x = 0.35; h.vx = Math.abs(h.vx); hit = true; } else if (h.x > 7.65) { h.x = 7.65; h.vx = -Math.abs(h.vx); hit = true; }
+      if (h.y < 0.35) { h.y = 0.35; h.vy = Math.abs(h.vy); hit = true; } else if (h.y > 7.65) { h.y = 7.65; h.vy = -Math.abs(h.vy); hit = true; }
+      if (hit) { h.b++; sfx('bounce'); }
+      let gone = h.b >= 3;
+      if (Math.abs(h.x - k.x) < 0.5 && Math.abs(h.y - k.y) < 0.5) {   // it hit the king
+        const loss = Math.min(S.pawns, h.loss);
+        S.pawns -= loss; save();
+        pop(st.king, '-' + (Math.round(loss * 10) / 10), 'bad'); sfx('hurt');
+        renderTree(); gone = true;
+      }
+      if (gone) { h.el.remove(); st.shots.splice(i, 1); continue; }
+      h.el.style.left = (h.x / 8 * 100) + '%'; h.el.style.top = ((8 - h.y) / 8 * 100) + '%';
     }
-    if (best != null) go(best);
   }
 
   /** draws the board pieces, the cooldown bar and the numbers */
   function paint() {
     const bd = $('#inc-board');
-    if (!bd) return;
+    if (!bd || !st) return;
     const s = stats();
     bd.querySelectorAll('.square').forEach((c) => {
       const q = +c.dataset.s;
       const isK = q === st.king, p = st.pawns.find((x) => x.sq === q);
-      const want = isK ? 'king' : p ? (p.g ? 'gold' : 'pawn') : '';
+      const want = isK ? 'king' : p ? (p.sh ? 'shooter' : 'pawn') : '';
       let pc = c.querySelector('.inc-pc');
       if (pc && pc.dataset.k !== want) { pc.remove(); pc = null; }
       if (want && !pc) {
-        pc = document.createElement('i'); pc.className = 'inc-pc ' + (want === 'king' ? 'inc-king' : 'inc-ep' + (want === 'gold' ? ' gold' : '')); pc.dataset.k = want;
+        pc = document.createElement('i'); pc.className = 'inc-pc ' + (want === 'king' ? 'inc-king' : 'inc-ep' + (want === 'shooter' ? ' inc-sh' : '')); pc.dataset.k = want;
         pc.setAttribute('style', pieceCss(want === 'king' ? 'king' : 'pawn'));
         if (want === 'king') pc.innerHTML = '<u class="inc-fill"></u><em class="inc-t"></em>';
         c.appendChild(pc);
       }
       c.classList.toggle('inc-go', st.cd <= 0 && reaches(st.king, q, s.reach));
+      // the square the next pawn will appear on shows a fill that grows from the middle
+      const waiting = st.pending.some((x) => x.sq === q);
+      let sp = c.querySelector('.inc-sp');
+      if (waiting && !sp) { sp = document.createElement('u'); sp.className = 'inc-sp'; sp.dataset.s = q; c.insertBefore(sp, c.firstChild); }
+      else if (!waiting && sp) sp.remove();
     });
     $('#inc-pawns').textContent = fmt(S.pawns);
     const ch = $('#inc-streak');
-    if (ch) { const on = s.mom && st.streak > 1; ch.classList.toggle('hidden', !on); if (on) ch.textContent = 'Streak x' + st.streak; }
+    if (ch) { const on = s.moves > 1; ch.classList.toggle('hidden', !on); if (on) ch.textContent = 'Moves ' + (st.cd > 0 ? 0 : st.ch) + '/' + s.moves; }
     bar();
   }
   function bar() {
+    st.pending.forEach((x) => {
+      const e = $(`#inc-board .inc-sp[data-s="${x.sq}"]`);
+      if (e) { const p = Math.max(0.08, Math.min(1, (st.T - x.start) / Math.max(1, x.at - x.start))) * 100; e.style.width = p + '%'; e.style.height = p + '%'; }
+    });
     const k = $('.inc-king');
     if (!k) return;
     const f = $('.inc-fill', k), t = $('.inc-t', k), on = st.cd > 0;
@@ -403,20 +510,20 @@
     st.last = now;
     if (dt) {
       st.T += dt;
-      if (st.streak && st.T - st.lastCap > 8000) { st.streak = 0; paint(); }
       if (st.cd > 0) {
         st.cd -= dt;
-        if (st.cd <= 0) {   // the bar is full: it flashes once and the king can move
-          st.cd = 0;
+        if (st.cd <= 0) {   // the bar is full: it flashes once, the moves are back and the king can move
+          st.cd = 0; st.ch = stats().moves; sfx('ready');
           const k = $('.inc-king'); if (k) { k.classList.remove('ready'); void k.offsetWidth; k.classList.add('ready'); }
           paint();
         }
       }
       let changed = false;
       for (let i = st.pending.length - 1; i >= 0; i--) {
-        if (st.pending[i] <= st.T) { st.pending.splice(i, 1); spawn(); changed = true; }
+        if (st.pending[i].at <= st.T) { const q = st.pending.splice(i, 1)[0]; spawnAt(q.sq); changed = true; }
       }
-      if (st.cd <= 0 && S.owned.ap && S.auto && st.pawns.length) { autoStep(); changed = false; }
+      st.pawns.forEach((p) => { if (p.sh && st.T >= p.next) { p.next += 5000; fire(p, stats()); } });
+      if (st.shots.length) moveShots(dt);
       if (changed) paint(); else bar();
     }
     raf = requestAnimationFrame(tick);
@@ -431,7 +538,7 @@
     st.last = 0;
     LP.showPage('incremental');
     try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (e) { /* not allowed here: the rotate message covers it */ }
-    renderTree(); paint();
+    skin();
     requestAnimationFrame(home);
     if (!raf) raf = requestAnimationFrame(tick);
   }

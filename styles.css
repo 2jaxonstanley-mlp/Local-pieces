@@ -2906,3 +2906,47 @@ details.log-old > summary::after { content: '\25BE'; margin-left: auto; opacity:
 .inc-info .ii-m { color: var(--muted, #9a9a9a); }
 .inc-info .ii-ok { font-weight: 800; color: var(--acc, #fff); }
 .inc-buy { font: inherit; font-weight: 800; font-size: .8rem; padding: .4rem .9rem; border-radius: 999px; border: 2px solid var(--acc, #fff); background: color-mix(in srgb, var(--acc, #fff) 25%, var(--panel-2)); color: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: .3rem; white-space: nowrap; }
+/* ---- v2.03: Chess Incremental upgrade cards (title band, description panel, cost band) */
+.inc-tree .inc-node.hidden, .inc-tree .inc-lab.hidden, .inc-tree .inc-lines path.hidden { display: none; }
+.inc-tree .inc-node { --fr: #1b1b1b; --bd: #2c2c2c; --pn: #6f6f6f; --tx: #f1f1f1; --td: #e6e6e6;
+  width: 150px; min-height: 92px; padding: 0; gap: 0; align-items: stretch; justify-content: stretch; border: 3px solid var(--fr); border-radius: 8px; overflow: hidden; background: var(--fr); color: var(--tx); opacity: 1; box-shadow: 0 3px 0 rgba(0,0,0,.45); transition: filter .15s; }
+.inc-tree .inc-node > span { position: relative; display: flex; align-items: center; justify-content: center; text-align: center; }
+.inc-tree .inc-node .in-t { background: var(--bd); padding: .32rem .4rem; font-size: .76rem; font-weight: 800; line-height: 1.1; border-bottom: 2px solid var(--fr); }
+.inc-tree .inc-node .in-d { flex: 1; margin: 3px; padding: .3rem .35rem; border-radius: 10px; background: var(--pn); color: var(--td); font-size: .66rem; font-weight: 600; opacity: 1; line-height: 1.2; }
+.inc-tree .inc-node .in-c { background: var(--bd); padding: .22rem .4rem; font-size: .74rem; font-weight: 800; border-top: 2px solid var(--fr); min-height: 1.5rem; }
+/* halftone dots and glossy diagonal stripes, drawn in CSS */
+.inc-tree .inc-node .in-t::after, .inc-tree .inc-node .in-c::after { content: ''; position: absolute; inset: 0; background: radial-gradient(rgba(0,0,0,.45) .8px, transparent 1.1px) 0 0 / 3px 3px; pointer-events: none; }
+.inc-tree .inc-node .in-d::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: repeating-linear-gradient(115deg, rgba(255,255,255,.14) 0 12px, transparent 12px 26px), radial-gradient(rgba(0,0,0,.18) .7px, transparent 1px) 0 0 / 3px 3px; pointer-events: none; }
+.inc-tree .inc-node .in-t, .inc-tree .inc-node .in-d, .inc-tree .inc-node .in-c { isolation: isolate; }
+.inc-tree .inc-node .in-t > *, .inc-tree .inc-node .in-c > * { position: relative; z-index: 1; }
+/* can afford: light */
+.inc-tree .inc-node.can { --fr: #232323; --bd: #5a5a5a; --pn: #f2f2f2; --td: #1d1d1d; box-shadow: 0 3px 0 rgba(0,0,0,.45), 0 0 14px rgba(255,255,255,.35); }
+.inc-tree .inc-node.can:hover { filter: brightness(1.06); }
+/* can't afford: grey */
+.inc-tree .inc-node.open { --fr: #101010; --bd: #262626; --pn: #6b6b6b; --td: #dcdcdc; }
+.inc-tree .inc-node.open .in-t, .inc-tree .inc-node.open .in-c { color: #bdbdbd; }
+/* tapped while it can't be afforded: red */
+.inc-tree .inc-node.bad { --fr: #1a0000; --bd: #2a0507; --pn: #7a0008; --tx: #ffd9d9; --td: #ffd0d0; animation: incBad .55s ease-out; }
+@keyframes incBad { 0%, 100% { transform: translate(-50%, -50%); } 20% { transform: translate(calc(-50% - 5px), -50%); } 60% { transform: translate(calc(-50% + 5px), -50%); } }
+/* owned: dark with an accent frame */
+.inc-tree .inc-node.own { --fr: var(--acc, #fff); --bd: #1d1d1d; --pn: #2e2e2e; --td: #cfcfcf; background: var(--fr); }
+.inc-tree .inc-node.root { width: 120px; min-height: 76px; border-radius: 8px; }
+.inc-tree .inc-node.root .in-c { display: none; }
+.inc-tree .inc-node.root .in-d { border-radius: 6px; }
+.inc-tree .inc-node.sel { outline: 3px solid var(--acc, #fff); outline-offset: 3px; }
+/* ---- v2.04: Chess Incremental, prestige (blue king cards), Shooter pawns, spawn fill */
+.inc-boardwrap .inc-shots { position: absolute; left: 2px; right: 2px; top: 2px; bottom: 2px; pointer-events: none; z-index: 7; overflow: hidden; border-radius: 8px; }
+.inc-shot { position: absolute; width: 9%; aspect-ratio: 1; transform: translate(-50%, -50%); background-repeat: no-repeat; background-size: 1200% 100%; filter: drop-shadow(0 0 4px #ff5a3d) drop-shadow(0 1px 1px rgba(0,0,0,.5)); animation: incShot .35s ease-in-out infinite alternate; }
+@keyframes incShot { from { margin-top: -2px; } to { margin-top: 2px; } }
+.inc-ep.inc-sh { filter: drop-shadow(0 0 5px #ff7a3d) drop-shadow(0 1px 1px rgba(0,0,0,.35)); }
+.inc-sp { position: absolute; left: 50%; top: 50%; width: 8%; height: 8%; transform: translate(-50%, -50%); background: rgba(255,255,255,.7); border: 2px solid rgba(0,0,0,.45); box-sizing: border-box; pointer-events: none; z-index: 0; }
+.inc-pop.bad { color: #ff6b6b; font-size: clamp(.85rem, 2.6vw, 1.3rem); }
+/* prestige and king cards are blue */
+.inc-tree .inc-node.kg { --fr: #0a1730; --bd: #1c3f7a; --pn: #3a68ad; --td: #e4efff; }
+.inc-tree .inc-node.kg.can { --fr: #0d2347; --bd: #2f66c4; --pn: #cfe4ff; --td: #0c2145; box-shadow: 0 3px 0 rgba(0,0,0,.45), 0 0 14px rgba(90,160,255,.55); }
+.inc-tree .inc-node.kg.open { --fr: #07101f; --bd: #14284a; --pn: #3a5f94; --td: #d6e6ff; }
+.inc-tree .inc-node.kg.open .in-t, .inc-tree .inc-node.kg.open .in-c { color: #a9c4ee; }
+.inc-tree .inc-node.kg.own { --fr: #5aa0ff; --bd: #12284d; --pn: #1d3a6b; --td: #d6e6ff; background: #5aa0ff; }
+.inc-tree .inc-node.kg.bad { --fr: #1a0000; --bd: #2a0507; --pn: #7a0008; }
+.inc-tree .inc-node.kg.sel { outline-color: #5aa0ff; }
+.inc-tree .inc-node.kg .inc-pawn { filter: none; }

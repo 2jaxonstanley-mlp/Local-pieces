@@ -9,11 +9,22 @@
   const LP = (window.LP = window.LP || {});
   LP.UPDATES = {
     log: [
+    { id: 'u41', date: '2026-11-29', title: 'Chess Incremental: new tree and Prestige', items: [
+      'The upgrade tree now starts at the bottom and grows upward: Pawn Spawning, Double Capture, two Capture Multipliers, then it splits into a pawn side (left) and a king side (right), joins again and leads into Prestige',
+      'Prestige turns pawns into kings (needs 100 pawns, kings = floor(log10(pawns / 10))). It resets pawns and the normal upgrades but keeps your king upgrades',
+      'King upgrades are blue. Royal Decree (1 king): pawn gain x1.5, king cooldown x1.25 longer, +1 move before the cooldown. Second Decree (1 king) opens Shooter Pawns',
+      'Shooter Pawns: 25% of pawns are Shooters (+2 pawns). Every 5s they fire a bouncy pawn (3 bounces); if it hits your king you lose half of what the Shooter would have paid',
+      'The square the next pawn will appear on now fills up from the middle, like the king cooldown',
+      'Chess Incremental has sound: moves, captures (climbing pitch in a streak), pawn spawns, shooters firing and bouncing, getting hit, buying upgrades, the king being ready and Prestige. It follows the Settings sound switch and volume',
+      'New Skin switch: the board and pieces use the base look, or your equipped ones. Your old Chess Incremental save was reset for the new tree',
+    ] },
     { id: 'u40', date: '2026-11-29', title: 'Chess Incremental: a big upgrade', items: [
       'The upgrade tree now has real branches: money (up), spawning (up, closer to the king) and the king (down), with forks and 31 upgrades',
       'New: lucky and golden pawns, bounty, savings, pawn magnet, long-stride reach, adrenaline, momentum streaks and Autopilot',
       'New: milestones (+10% pawns each) and Coronation, a reset that gives permanent crowns (+25% pawns each)',
       'Tap an upgrade to read it, tap again (or Buy) to get it. Zoom with + and -, drag to look around',
+      'Upgrade cards have a new look (title on top, description in the middle, cost at the bottom): light when you can afford it, grey when you cannot, red if you tap it while you cannot',
+      'An upgrade only shows once the one before it on its path is unlocked',
     ] },
     { id: 'u39', date: '2026-11-29', title: 'New: Not so chess drop-down and Chess Incremental', items: [
       'Variants has a new drop-down, Not so chess, with Air Hockey and the new Chess Incremental',
