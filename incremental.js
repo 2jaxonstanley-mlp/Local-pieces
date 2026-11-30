@@ -283,14 +283,25 @@
 
   /* ------------------------------------------------------------------ MR: a little square with a smiley face who explains things, Roblox-style (he speaks, you pick a reply) */
   const TALK = {
-    hi: { say: 'Hi! I\'m MR. Do you want help?', opts: [['Yes, please', 'help'], ['Why are you here?', 'why'], ['What\'s your name?', 'name'], ['Leave', null]] },
+    hi: { say: "Hi! I'm MR. Do you want help?", opts: [['Yes, please', 'help'], ['Why are you here?', 'why'], ["What's your name?", 'name'], ['Just chatting', 'chat'], ['Leave', null]] },
+    chat: { say: 'Sure, I never get visitors. What do you want to talk about?', opts: [['What is this place?', 'place'], ["Who's the king?", 'king'], ['What about the Rook?', 'rook'], ['What do you do for fun?', 'fun'], ['Back', 'hi']] },
     help: { say: 'Sure! What do you want to know?', opts: [['How do I earn pawns?', 'earn'], ['What are the two paths?', 'paths'], ['How do the cards work?', 'cards'], ['What is Prestige?', 'pres'], ['Back', 'hi']] },
     earn: { say: 'Move your king onto an enemy pawn to capture it. Every capture pays pawns, and pawns buy cards in the tree. The king needs a short rest after its moves.', opts: [['More help', 'help'], ['Leave', null]] },
     paths: { say: 'Pawn Legion (green, left) brings more pawns and more pawns per capture. Royal Path (blue, right) makes your king faster. Own cards from BOTH and the gold Synergy cards in the middle open up.', opts: [['More help', 'help'], ['Leave', null]] },
     cards: { say: 'Tap a card to read it, tap it again to buy. Light cards you can afford, grey ones not yet, red means you tapped one you can\'t afford. A pulsing line means the next card is ready. A counter like 1/2 means you can buy it more than once.', opts: [['More help', 'help'], ['Leave', null]] },
     pres: { say: 'Once you own Royal Court you can Prestige: your pawns turn into kings, and the tree resets. The blue king cards stay forever and are bought with kings. More pawns before you prestige means more kings.', opts: [['More help', 'help'], ['Leave', null]] },
-    why: { say: 'I live in the void. Somebody has to watch the tree grow. Also it is very quiet here.', opts: [['What\'s your name?', 'name'], ['Do you want help?', 'hi'], ['Leave', null]] },
-    name: { say: 'MR. Just MR. It fits on the square.', opts: [['Why are you here?', 'why'], ['Do you want help?', 'hi'], ['Leave', null]] },
+    why: { say: 'I woke up here. No idea how. One second there was nothing, the next I was floating next to a tree.', opts: [['You woke up here?', 'woke'], ['Do you want to leave?', 'leaveq'], ['Back', 'hi']] },
+    woke: { say: 'Yep. No memories. Just a square body, this face, and a very tall tree. I figured somebody has to look after it, so I stayed.', opts: [['Are you lonely?', 'lonely'], ['What is this place?', 'place'], ['Back', 'hi']] },
+    lonely: { say: 'A little. Then somebody taps my ? box and it gets better. So please keep tapping it.', opts: [['Why are you here?', 'why'], ['Back', 'hi']] },
+    leaveq: { say: 'I tried walking off the edge once. There is no edge. Just more void. So here I am.', opts: [['What is this place?', 'place'], ['Back', 'hi']] },
+    place: { say: 'I call it the void. Nothing out here but darkness, a few stars and this tree. Every pawn you capture helps it grow. I think. I woke up here, remember?', opts: [['You woke up here?', 'woke'], ["Who's the king?", 'king'], ['Back', 'chat']] },
+    name: { say: 'MR. Just MR. It fits on the square.', opts: [['Why MR?', 'mrname'], ['Why do you look like that?', 'face'], ['Back', 'hi']] },
+    mrname: { say: 'It was the only thing on me when I woke up. Mister? Might Remember? I am still working on it.', opts: [['Why do you look like that?', 'face'], ['Back', 'hi']] },
+    face: { say: "Don't ask me, I woke up with this face. Finger to my lips... either I'm keeping a secret or telling you to shush. I forgot which.", opts: [['Tell me a secret', 'secret'], ['Back', 'hi']] },
+    secret: { say: 'Okay, one tip. Tap a card once to read it, tap again to buy. And Buy max is for when you are feeling rich. Shh.', opts: [['Back', 'hi'], ['Leave', null]] },
+    king: { say: 'The white one with the shades? He never says a word. Very cool. I think he is a bit scared of the Rook though.', opts: [['What about the Rook?', 'rook'], ['Back', 'chat']] },
+    rook: { say: 'THE ROOK scares me. I stay in my corner, far from its row and column. Smart, right?', opts: [["Who's the king?", 'king'], ['Back', 'chat']] },
+    fun: { say: 'I count the stars. There are a few near the tree and I named every one. Please do not ask me what they are called.', opts: [['Back', 'chat'], ['Leave', null]] },
     bye: { say: 'See you around!', opts: [] },
   };
   let typeT = 0, typeFull = '';

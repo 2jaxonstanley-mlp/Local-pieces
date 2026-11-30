@@ -3095,3 +3095,5 @@ details.log-old > summary::after { content: '\25BE'; margin-left: auto; opacity:
 .inc-mr.talking .inc-mr-face { animation: mrTalk2 .3s steps(2) infinite; }
 @keyframes mrTalk2 { 50% { transform: scale(1.06, .95); } }
 .inc-dlg { left: 4.4rem; width: min(300px, calc(100% - 5.4rem)); }
+.inc-dlg { max-height: calc(100% - 4.4rem); overflow-y: auto; }
+.dlg-text { min-height: 0; }
