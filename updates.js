@@ -9,6 +9,30 @@
   const LP = (window.LP = window.LP || {});
   LP.UPDATES = {
     log: [
+    { id: 'u50', date: '2026-12-01', title: 'Chess Incremental: MR and king look', items: [
+      'MR now has his own drawn face',
+      'Your king now uses the cool Kirikun king (with shades)',
+    ] },
+    { id: 'u49', date: '2026-11-30', title: 'Chess Incremental: two paths, Buy max, MR', items: [
+      'Tree split into Pawn Legion (green, thin lines, left) and Royal Path (blue, thick lines, right); lines are clearer and the next card on a path pulses',
+      'Gold Synergy cards (Legion Drill, Royal Escort, Grand Alliance) need a card from both paths',
+      'Cards you can buy more than once show a counter top right (0/2, 1/2, MAX); every card has a number tag (#1, #2...)',
+      'Pawn Tax is now 5 levels (+1 pawn per capture each); at MAX, Overflow unlocks and raises the max level of More Pawns (#8) by 2',
+      'New Buy cheapest button (top) and Buy max button on the selected card; after prestiging the tree scrolls to your first king upgrade',
+      'Meet MR, the little square in the tree corner: tap the ? to talk',
+      'The tree area is now dark open space',
+    ] },
+    { id: 'u48', date: '2026-11-30', title: 'Chess Incremental: pawn gain path and prestige costs', items: [
+      'Royal Decree (first prestige upgrade) opens a new path of 7 pawn gain upgrades starting at Pawn Spawning: right 2, down 2, right 1, up 2 (flat bonuses and multipliers, cheap: 10 to 1000 pawns)',
+      'Scared Pawn moved to the left of Pawn Spawning to make room',
+      'Prestige upgrades after the first cost twice as much (Second 2, Third 4, Bigger Board 4, Massive Board 6 kings)',
+      'THE ROOK now also needs a new prestige upgrade, Rook Decree (4 kings, after Second Decree)',
+    ] },
+    { id: 'u47', date: '2026-11-30', title: 'Chess Incremental: scared pawns, bigger rooks, massive board', items: [
+      'THE ROOK now sweeps your row and your column each time and sets your king cooldown to 1s; its hit costs twice a bishop hit',
+      'New Scared Pawn upgrade (30 pawns, next to Pawn Spawning): 20% of pawns run away from your king every 4s but are worth 2x',
+      'New prestige upgrade Massive Board (3 kings, after Bigger Board): the board becomes 11x11 and the max pawns on the board are halved',
+    ] },
     { id: 'u46', date: '2026-11-30', title: 'Chess Incremental: pixel look', items: [
       'Retro pixel style: pixel font, chunky frames, stepped animations and a patterned background',
       'The king hops to its new square, new pawns pop in, captures burst into pixel bits, the cooldown bar fills in chunky steps',

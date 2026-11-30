@@ -3005,3 +3005,93 @@ details.log-old > summary::after { content: '\25BE'; margin-left: auto; opacity:
 .inc-tb { font-family: var(--px); font-weight: 400; font-size: .5rem; border-radius: 0; border: 0; box-shadow: 0 0 0 2px var(--pxd), inset 0 0 0 2px var(--pxl); padding: .4rem .55rem; }
 .inc-hint { font-family: var(--px); font-size: .5rem; line-height: 1.6; }
 .inc-left { gap: .9rem; }
+.inc-ep.inc-sc { filter: hue-rotate(150deg) saturate(1.6) brightness(1.15) drop-shadow(0 3px 0 rgba(0,0,0,.35)); }
+
+/* ===== v2.07 Incremental: two paths, clearer lines, number tags, counters, void, MR ===== */
+/* the tree sits in open dark space: a few faint stars instead of a flat panel */
+.inc-scroll { background:
+  radial-gradient(1.2px 1.2px at 12% 18%, rgba(255,255,255,.55), transparent 60%),
+  radial-gradient(1px 1px at 38% 62%, rgba(255,255,255,.4), transparent 60%),
+  radial-gradient(1.4px 1.4px at 71% 33%, rgba(255,255,255,.5), transparent 60%),
+  radial-gradient(1px 1px at 86% 81%, rgba(255,255,255,.35), transparent 60%),
+  radial-gradient(1px 1px at 55% 9%, rgba(255,255,255,.4), transparent 60%),
+  radial-gradient(ellipse at 50% 100%, #10131f 0%, #05060b 70%);
+  background-size: 190px 170px, 230px 210px, 310px 260px, 170px 200px, 270px 190px, 100% 100%; }
+.inc-tree { background: #05060b; }
+/* lines: clearer and a bit thicker; each path has its own colour and weight */
+.inc-lines path { stroke: #5b6074; stroke-width: 4; }
+.inc-lines path.hidden { display: none; }
+.inc-lines path.open { stroke: #8d93ab; stroke-dasharray: 3 7; stroke-width: 4; }
+.inc-lines path.own { stroke: #fff; stroke-width: 5; stroke-dasharray: none; }
+.inc-lines path.pl { stroke: #2f7a45; stroke-width: 3; }
+.inc-lines path.pl.open { stroke: #5fd183; }
+.inc-lines path.pl.own { stroke: #7dff9f; stroke-width: 3.5; filter: drop-shadow(0 0 3px rgba(125,255,159,.6)); }
+.inc-lines path.rp { stroke: #2b5aa8; stroke-width: 5; }
+.inc-lines path.rp.open { stroke: #66a8ff; }
+.inc-lines path.rp.own { stroke: #8fc4ff; stroke-width: 6; filter: drop-shadow(0 0 4px rgba(102,168,255,.7)); }
+.inc-lines path.sy.open { stroke: #ffd24a; }
+.inc-lines path.sy.own { stroke: #ffe58a; filter: drop-shadow(0 0 4px rgba(255,210,74,.7)); }
+.inc-lines path.pulse { animation: incLinePulse 1.5s ease-in-out infinite; }
+@keyframes incLinePulse { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
+/* path colours on the cards */
+.inc-tree .inc-node.pl { --fr: #0f2417; --bd: #1f6b3a; --pn: #3f8f5a; --td: #e6ffee; }
+.inc-tree .inc-node.pl.can { --fr: #123221; --bd: #2c9150; --pn: #d4f7de; --td: #0d2a17; box-shadow: 0 3px 0 rgba(0,0,0,.45), 0 0 14px rgba(110,240,150,.55); }
+.inc-tree .inc-node.pl.open { --fr: #09130d; --bd: #14412a; --pn: #2f6a45; --td: #cfe9d8; }
+.inc-tree .inc-node.pl.own { --fr: #6fe597; --bd: #0f2d1b; --pn: #1e4a30; --td: #d7f6e1; background: #6fe597; }
+.inc-tree .inc-node.pl.sel { outline-color: #6fe597; }
+.inc-tree .inc-node.rp { --fr: #0a1730; --bd: #1c3f7a; --pn: #3a68ad; --td: #e4efff; }
+.inc-tree .inc-node.rp.can { --fr: #0d2347; --bd: #2f66c4; --pn: #cfe4ff; --td: #0c2145; box-shadow: 0 3px 0 rgba(0,0,0,.45), 0 0 14px rgba(90,160,255,.55); }
+.inc-tree .inc-node.rp.open { --fr: #07101f; --bd: #14284a; --pn: #3a5f94; --td: #d6e6ff; }
+.inc-tree .inc-node.rp.own { --fr: #5aa0ff; --bd: #12284d; --pn: #1d3a6b; --td: #d6e6ff; background: #5aa0ff; }
+.inc-tree .inc-node.rp.sel { outline-color: #5aa0ff; }
+.inc-tree .inc-node.sy { --fr: #2a2008; --bd: #8a6a10; --pn: #a8862a; --td: #fff6d6; }
+.inc-tree .inc-node.sy.can { --fr: #3a2c0a; --bd: #d9a916; --pn: #fff1bf; --td: #3a2a05; box-shadow: 0 3px 0 rgba(0,0,0,.45), 0 0 14px rgba(255,210,74,.6); }
+.inc-tree .inc-node.sy.open { --fr: #17110a; --bd: #4a3a10; --pn: #6b5a2a; --td: #ecdfb6; }
+.inc-tree .inc-node.sy.own { --fr: #ffd24a; --bd: #3a2c08; --pn: #5a4510; --td: #fff1c4; background: #ffd24a; }
+.inc-tree .inc-node.sy.sel { outline-color: #ffd24a; }
+.inc-tree .inc-node.bad { --fr: #1a0000; --bd: #2a0507; --pn: #7a0008; --td: #ffd0d0; }
+/* a card you have part-bought: filled frame, not yet MAX */
+.inc-tree .inc-node.part { --fr: var(--bd); }
+/* number tag top-left, level counter top-right */
+.inc-node .in-n, .inc-node .in-l { position: absolute; top: -9px; z-index: 3; font-family: var(--px, monospace); font-size: .42rem; font-weight: 400; line-height: 1; padding: .22rem .3rem; background: #0b0c12; color: #cfd3e6; box-shadow: 0 0 0 2px #2a2d3c; }
+.inc-node .in-n { left: -6px; }
+.inc-node .in-l { right: -6px; color: #ffd24a; }
+.inc-node .in-l:empty { display: none; }
+.inc-node.own .in-l { color: #7dff9f; }
+.inc-node.root .in-n { display: none; }
+/* path labels */
+.inc-lab.pl { color: #6fe597; opacity: .75; } .inc-lab.rp { color: #66a8ff; opacity: .75; }
+.inc-lab { font-family: var(--px, monospace); font-size: .55rem; letter-spacing: .12em; text-shadow: 0 2px 0 #000; }
+/* info panel: two buy buttons side by side */
+.inc-info .inc-buy + .inc-buy { margin-left: .3rem; }
+.ii-lv { color: #ffd24a; font-weight: 800; margin-left: .3rem; }
+.inc-tb:disabled { opacity: .4; cursor: default; }
+/* MR: a little square with a face, a "?" box floating above him */
+.inc-mr { position: absolute; left: .8rem; bottom: 3.4rem; width: 34px; z-index: 6; display: flex; flex-direction: column; align-items: center; gap: 4px; animation: mrBob 2.2s ease-in-out infinite; }
+@keyframes mrBob { 50% { transform: translateY(-4px); } }
+.inc-mr-q { font-family: var(--px, monospace); font-size: .6rem; width: 22px; height: 22px; padding: 0; border: 0; background: #ffd24a; color: #2a2008; box-shadow: 0 0 0 2px #3a2c08, 0 3px 0 2px #1a1304; cursor: pointer; animation: mrQ 1.2s steps(2) infinite; }
+@keyframes mrQ { 50% { transform: translateY(-3px); } }
+.inc-mr.talking .inc-mr-q { display: none; }
+.inc-mr-face { position: relative; display: block; width: 30px; height: 30px; background: #e8e8f0; box-shadow: 0 0 0 3px #1a1c28, 0 4px 0 3px #07080c; }
+.inc-mr-face u { position: absolute; top: 8px; width: 4px; height: 6px; background: #1a1c28; }
+.inc-mr-face u:first-child { left: 7px; } .inc-mr-face u:nth-child(2) { right: 7px; }
+.inc-mr-face s { position: absolute; left: 7px; right: 7px; bottom: 6px; height: 4px; background: transparent; border-bottom: 3px solid #1a1c28; border-radius: 0 0 8px 8px; }
+.inc-mr.talking .inc-mr-face s { animation: mrTalk .25s steps(2) infinite; }
+@keyframes mrTalk { 50% { height: 7px; } }
+.inc-dlg { position: absolute; left: 3.4rem; bottom: 3.2rem; width: min(300px, calc(100% - 4.4rem)); z-index: 7; background: #0b0c12; color: #f1f1f6; padding: .6rem .7rem .7rem; box-shadow: 0 0 0 3px #e8e8f0, 0 0 0 6px #0b0c12, 0 8px 0 6px #000; font-size: .72rem; line-height: 1.4; }
+.inc-dlg.hidden { display: none; }
+.dlg-name { display: block; font-family: var(--px, monospace); font-size: .5rem; color: #ffd24a; margin-bottom: .35rem; }
+.dlg-text { margin: 0 0 .5rem; min-height: 2.8em; cursor: pointer; }
+.dlg-opts { display: flex; flex-direction: column; gap: .25rem; }
+.dlg-o { text-align: left; font: inherit; font-size: .7rem; padding: .3rem .5rem; border: 0; background: #1b1d2b; color: #fff; box-shadow: inset 0 0 0 2px #3a3e56; cursor: pointer; }
+.dlg-o:hover, .dlg-o:focus-visible { background: #2b2f48; box-shadow: inset 0 0 0 2px #ffd24a; outline: none; }
+.dlg-o::before { content: '\25B8  '; color: #ffd24a; }
+@media (prefers-reduced-motion: reduce) { .inc-mr, .inc-mr-q, .inc-lines path.pulse, .inc-mr.talking .inc-mr-face s { animation: none; } }
+
+/* MR now uses his drawn face */
+.inc-mr { width: 52px; }
+.inc-mr-face { width: 52px; height: 49px; background: url(mr.png) center / contain no-repeat; box-shadow: none; filter: drop-shadow(0 3px 0 rgba(0,0,0,.6)); }
+.inc-mr-face u, .inc-mr-face s { display: none; }
+.inc-mr.talking .inc-mr-face { animation: mrTalk2 .3s steps(2) infinite; }
+@keyframes mrTalk2 { 50% { transform: scale(1.06, .95); } }
+.inc-dlg { left: 4.4rem; width: min(300px, calc(100% - 5.4rem)); }
