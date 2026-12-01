@@ -3097,3 +3097,12 @@ details.log-old > summary::after { content: '\25BE'; margin-left: auto; opacity:
 .inc-dlg { left: 4.4rem; width: min(300px, calc(100% - 5.4rem)); }
 .inc-dlg { max-height: calc(100% - 4.4rem); overflow-y: auto; }
 .dlg-text { min-height: 0; }
+
+/* ===== v2.08 Incremental: walls, milestone bar, king sprite as currency ===== */
+.inc-board .square.inc-wall, .inc-board.base .square.inc-wall { background-color: #3b3f52 !important; background-image: linear-gradient(#262938 3px, transparent 3px), linear-gradient(90deg, #262938 3px, transparent 3px) !important; background-size: 50% 50% !important; box-shadow: inset 0 0 0 3px #1b1d29, inset 0 5px 0 #646b88; cursor: not-allowed; }
+.inc-board .square.inc-wall::after { display: none; }
+.inc-msbar { margin: 0; padding: .3rem .5rem; background: #0b0c12; color: #ffd24a; font-family: var(--px, monospace); font-size: clamp(.4rem, 1.1vw, .55rem); line-height: 1.4; box-shadow: 0 0 0 2px #2a2d3c; width: min(calc(100dvh - 6.2rem), 52vw); box-sizing: border-box; }
+.inc-boardwrap.inc-msflash::before { animation: incMsFlash .7s steps(6); }
+@keyframes incMsFlash { 0% { background: rgba(255,210,74,.55); } 100% { background: rgba(255,210,74,0); } }
+.inc-crown .inc-pawn { width: 1.5em; height: 1.5em; }
+.inc-node .in-c .inc-pawn { width: 1.5em; height: 1.5em; }

@@ -6,6 +6,8 @@
  * Prestige turns your pawns into kings: floor(log10(pawns / 10) * 1.43), needs 100 pawns. It resets pawns and the tree but keeps prestige upgrades.
  * Landscape only. Saved in localStorage 'localPieces.incremental':
  *   { v, pawns, owned: { nodeId: 1 }, caught, kings, prestiges, mine }.
+ * Milestones (captures this run, S.run): walls from milestone 1 (new pattern every milestone, always a gap so every square can be reached),
+ *   Bishops (Shooter Pawns) from milestone 2, THE ROOK from milestone 4. Prestige resets the run.
  * Base look: Retro king, Kirikun pawns, base board colours. The Skin switch uses your equipped board and piece set instead.
  * LP.incremental.open() shows the page.
  */
@@ -15,7 +17,7 @@
   const $ = (s, r) => (r || document).querySelector(s);
   const KEY = 'localPieces.incremental';
   const VER = 3;
-  const BASE = { value: 1, add: 0, mul: 1, cap: 1, delay: 4000, cd: 3000, cdx: 1, ch: 0, reach: 1, ortho: 0, shoot: 0, capx: 1, size: 8, rook: 0, scared: 0 };
+  const BASE = { value: 1, add: 0, mul: 1, cap: 1, delay: 4000, cd: 3000, cdx: 1, ch: 0, reach: 1, ortho: 0, shoot: 0, capx: 1, size: 8, rook: 0, scared: 0, knight: 0 };
   const AGG = { delay: 'min', cd: 'min', add: 'sum', ch: 'sum', mul: 'mul', cdx: 'mul', capx: 'mul' };   // anything else: the highest value wins
   const PRESTIGE_AT = 100;   // pawns needed to prestige
 
@@ -49,11 +51,8 @@
     // prestige
     { id: 'pr', n: 'Prestige', d: 'Trade your pawns for kings (resets pawns and this tree)', cost: 100, at: [0, -9], from: ['rc'], fx: {} },
     { id: 'p1', n: 'Royal Decree', d: 'Pawn gain x1.5 forever. King cooldown x1.25 longer, but +1 move before it', cost: 1, cur: 'king', pres: true, at: [0, -10], from: ['pr'], fx: { mul: 1.5, cdx: 1.25, ch: 1 } },
-    { id: 'p2', n: 'Second Decree', d: 'Opens a new upgrade on the pawn side', cost: 2, cur: 'king', pres: true, at: [0, -11], from: ['p1'], fx: {} },
-    { id: 'sh', n: 'Shooter Pawns', d: '25% of pawns are Shooters', more: 'A Shooter Pawn is worth 2 extra pawns when captured, but every 5s it fires a bouncy pawn (3 bounces). If that hits your king you lose half of what capturing the Shooter would have paid', cost: 150, at: [-1, -11], from: ['p2'], fx: { shoot: 0.25 } },
-    { id: 'rkp', n: 'Rook Decree', d: 'Unlocks THE ROOK', cost: 4, cur: 'king', pres: true, at: [-2, -12], from: ['p2'], fx: {} },
-    { id: 'rk', n: 'THE ROOK', d: 'King cooldown 1s. A rook appears: 3x pawns. It sweeps your row and column', more: 'Sets your king cooldown to 1s. A Rook sits on the board and is worth 3x a normal capture. Every 2.5s it flashes your row and your column red; 0.7s later rooks sweep across them. A hit costs as much as a Shooter would pay when captured (twice a bishop hit), so step off the lanes', cost: 200, at: [-1, -12], from: ['sh', 'rkp'], fx: { rook: 1, cd: 1000 } },
-    { id: 'p3', n: 'Third Decree', d: 'Pawn gain x2. The king moves up to 2 squares, but only straight: no diagonals', cost: 4, cur: 'king', pres: true, at: [0, -12], from: ['p2'], fx: { mul: 2, reach: 2, ortho: 1 } },
+    { id: 'p3', n: 'Third Decree', d: 'Pawn gain x2. The king moves up to 2 squares, but only straight: no diagonals', cost: 4, cur: 'king', pres: true, at: [0, -11], from: ['p1'], fx: { mul: 2, reach: 2, ortho: 1 } },
+    { id: 'kn', n: 'Knight Leap', d: 'The king can also move like a knight', more: 'The king can also jump like a knight (2 squares one way, 1 the other). It leaps over walls and pieces, and still works with Third Decree', cost: 6, cur: 'king', pres: true, at: [0, -12], from: ['p3'], fx: { knight: 1 } },
     { id: 'bd', n: 'Bigger Board', d: 'The board becomes 9x9. Max pawns on the board x2', cost: 4, cur: 'king', pres: true, at: [1, -11], from: ['p1'], fx: { size: 9, capx: 2 } },
     { id: 'mb', n: 'Massive Board', d: 'The board becomes 11x11. Max pawns on the board x0.5', cost: 6, cur: 'king', pres: true, at: [1, -12], from: ['bd'], fx: { size: 11, capx: 0.5 } },
     // rest of the pawn gain path
@@ -64,10 +63,13 @@
   const byId = {}; NODES.forEach((x) => { byId[x.id] = x; });
 
   /* ------------------------------------------------------------------ saved state */
-  const fresh0 = () => ({ v: VER, pawns: 0, owned: { root: 1 }, caught: 0, kings: 0, prestiges: 0, mine: 0, seen: 0 });
+  const fresh0 = () => ({ v: VER, pawns: 0, owned: { root: 1 }, caught: 0, run: 0, kings: 0, prestiges: 0, mine: 0, seen: 0 });
   let S = fresh0();
   try { const x = JSON.parse(localStorage.getItem(KEY)); if (x && x.owned && x.v === VER) S = Object.assign(S, x); } catch (e) { /* ignore */ }
   S.owned.root = 1;
+  if (S.run == null) S.run = S.caught || 0;   // captures this run: milestones count these
+  // Second Decree and Rook Decree are gone (bishops and the rook now come with milestones): give those kings back
+  [['p2', 2], ['rkp', 4]].forEach(([id, c]) => { if (S.owned[id] && !byId[id]) S.kings += c; });
   Object.keys(S.owned).forEach((k) => { if (!byId[k]) delete S.owned[k]; });
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* ignore */ } };
   function stats() {
@@ -84,11 +86,18 @@
         else o[k] = Math.max(o[k], v);
       }));
     });
+    o.ms = msOf(S.run);
+    if (o.ms >= BISHOPS_AT) o.shoot = Math.max(o.shoot, 0.25);   // Shooter Pawns (bishops) start spawning
+    if (o.ms >= ROOK_AT) o.rook = 1;                              // THE ROOK starts spawning
     o.cap = Math.max(1, Math.round(o.cap * o.capx));   // max pawns on the board (Bigger Board doubles it)
     o.cdTime = o.cd * o.cdx;       // cooldown after the last move
     o.moves = 1 + o.ch;            // moves before the cooldown starts
     return o;
   }
+  /* ------------------------------------------------------------------ milestones: captures this run. They add walls, then Bishops, then THE ROOK */
+  const MS_AT = (k) => 5 * k * (k + 3);   // captures needed for milestone k: 20, 50, 90, 140, 200...
+  const msOf = (n) => { let k = 0; while (n >= MS_AT(k + 1)) k++; return k; };
+  const BISHOPS_AT = 2, ROOK_AT = 4;
   const gainOf = (s, extra) => Math.max(1, Math.round((s.value + s.add + (extra || 0)) * s.mul));   // extra = flat base pawns (Shooters)
   const kingsFor = () => (S.pawns >= PRESTIGE_AT ? Math.floor(Math.log10(S.pawns / 10) * 1.43) : 0);
   const fmt = (n) => {
@@ -148,6 +157,7 @@
     deny: (c, t, g) => { tone(c, t, 160, 110, 0.14, 'square', g * 0.22); },
     buy: (c, t, g) => { tone(c, t, 660, 660, 0.08, 'triangle', g * 0.45); tone(c, t + 0.07, 880, 880, 0.08, 'triangle', g * 0.45); tone(c, t + 0.14, 1320, 1320, 0.16, 'triangle', g * 0.45); },
     prestige: (c, t, g) => { [392, 523, 659, 784, 1047, 1319].forEach((f, i) => tone(c, t + i * 0.09, f, f, 0.22, 'triangle', g * 0.45)); },
+    milestone: (c, t, g) => { [523, 659, 784, 1047].forEach((f, i) => tone(c, t + i * 0.07, f, f, 0.14, 'square', g * 0.25)); },
     tick: (c, t, g) => { tone(c, t, 880, 760, 0.02, 'square', g * 0.08); },
     warn: (c, t, g) => { tone(c, t, 330, 330, 0.09, 'square', g * 0.25); tone(c, t + 0.12, 330, 330, 0.09, 'square', g * 0.25); },
     fire: (c, t, g) => { tone(c, t, 1100, 260, 0.16, 'square', g * 0.22); },
@@ -163,8 +173,72 @@
     try { SFX[name](c, c.currentTime, vol() * 0.6, arg); } catch (e) { /* sound is optional */ }
   }
 
+  /* ------------------------------------------------------------------ walls: a new pattern every milestone, always with gaps so every free square can be reached */
+  function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  /** how many separate groups of free squares there are (sideways and up/down steps only: if this is 1 every square can be entered) */
+  function groups(W, n) {
+    const id = new Array(n * n).fill(-1); let c = 0;
+    for (let q = 0; q < n * n; q++) {
+      if (W.has(q) || id[q] >= 0) continue;
+      const stack = [q]; id[q] = c;
+      while (stack.length) {
+        const a = stack.pop(), f = a % n, r = Math.floor(a / n);
+        [[f + 1, r], [f - 1, r], [f, r + 1], [f, r - 1]].forEach(([x, y]) => {
+          if (x < 0 || y < 0 || x >= n || y >= n) return;
+          const b = y * n + x;
+          if (!W.has(b) && id[b] < 0) { id[b] = c; stack.push(b); }
+        });
+      }
+      c++;
+    }
+    return { id, c };
+  }
+  /** the wall squares for a milestone on an n x n board (the same every time: nothing to save) */
+  function wallsFor(M, n) {
+    const W = new Set();
+    if (M < 1) return W;
+    const R = rng(M * 7919 + n * 104729), pk = (a, b) => a + Math.floor(R() * (b - a + 1));
+    const put = (f, r) => { if (f >= 0 && r >= 0 && f < n && r < n) W.add(r * n + f); };
+    const kind = (M - 1) % 6, lvl = Math.floor((M - 1) / 6), mid = Math.floor(n / 2);
+    if (kind === 0) {                       // a few single blocks
+      for (let i = 0; i < 3 + lvl * 2; i++) put(pk(0, n - 1), pk(1, n - 1));
+    } else if (kind === 1 || kind === 2) {  // bars across the board with a gap (or two) in each
+      const rows = lvl ? [mid - 2, mid + 1] : [mid - 1], gaps = lvl ? 1 : 2;
+      rows.forEach((r) => {
+        const gp = new Set(); while (gp.size < gaps) gp.add(pk(0, n - 1));
+        for (let i = 0; i < n; i++) if (!gp.has(i)) (kind === 1 ? put(i, r) : put(r, i));
+      });
+    } else if (kind === 3) {                // a box in the middle with one door
+      const a = Math.floor((n - 4) / 2), b = n - 1 - a, door = pk(a + 1, b - 1), side = pk(0, 3);
+      for (let i = a; i <= b; i++) {
+        [[i, a], [i, b], [a, i], [b, i]].forEach(([f, r], k) => { if (!(k === side && (k < 2 ? f : r) === door)) put(f, r); });
+      }
+    } else if (kind === 4) {                // diagonal lines with gaps
+      for (let i = 0; i < n; i++) { if (i % 3 !== 1) put(i, i); if (lvl && i % 3 !== 0) put(n - 1 - i, i); }
+    } else {                                // pillars
+      for (let f = 1; f < n; f += 2) for (let r = 1; r < n; r += (lvl ? 2 : 3)) put(f, r);
+    }
+    for (let i = 0; i < Math.floor(M / 3); i++) put(pk(0, n - 1), pk(1, n - 1));   // a few extra blocks as the milestones go up
+    const all = Array.from(W);
+    while (W.size > n * n * 0.34) { const q = all.pop(); W.delete(q); }              // never more than about a third of the board
+    // make sure every free square is reachable: knock out a wall that touches two separate groups (or the nearest one) until there is only one
+    for (let guard = 0; guard < 300; guard++) {
+      const g = groups(W, n);
+      if (g.c <= 1) break;
+      let best = -1, bestN = 0;
+      Array.from(W).forEach((q) => {
+        const f = q % n, r = Math.floor(q / n), seen = new Set();
+        [[f + 1, r], [f - 1, r], [f, r + 1], [f, r - 1]].forEach(([x, y]) => { if (x >= 0 && y >= 0 && x < n && y < n && !W.has(y * n + x)) seen.add(g.id[y * n + x]); });
+        if (seen.size > bestN) { bestN = seen.size; best = q; }
+      });
+      if (best < 0) { W.clear(); break; }
+      W.delete(best);
+    }
+    return W;
+  }
+
   /* ------------------------------------------------------------------ the game */
-  let st = null;   // { king, pawns: [{sq}], pending: [time], cd, cdMax, ch, T, last }
+  let st = null;   // { king, pawns: [{sq}], pending: [time], walls: Set, M: milestone, cd, cdMax, ch, T, last }
   let raf = 0, built = false, sel = '', zoom = 0.8;
 
   let N = stats().size;   // the board is N x N (8, or 9 with Bigger Board)
@@ -187,13 +261,15 @@
     if (keep && st) {
       const re = (q) => (q % o) + Math.floor(q / o) * N;
       st.king = re(st.king); st.pawns.forEach((p) => { p.sq = re(p.sq); }); st.pending.forEach((p) => { p.sq = re(p.sq); });
+      applyWalls();
     }
     drawBoard();
   }
   function fresh() {
     const s = stats();
     setN(s.size, false);
-    st = { king: sqIdx(Math.floor(N / 2), 0), pawns: [], pending: [], shots: [], sweeps: [], cd: 0, cdMax: s.cdTime, ch: s.moves, T: 0, last: 0 };
+    st = { king: sqIdx(Math.floor(N / 2), 0), pawns: [], pending: [], walls: new Set(), M: s.ms, shots: [], sweeps: [], cd: 0, cdMax: s.cdTime, ch: s.moves, T: 0, last: 0 };
+    st.walls = wallsFor(st.M, N); st.walls.delete(st.king);
     for (let i = 0; i < s.cap; i++) queue(600 + i * 400);
     if (s.rook) queue(1500, true);
     const sh = $('#inc-shots'); if (sh) sh.innerHTML = '';
@@ -201,10 +277,30 @@
   }
   /** a random empty square (no king, pawn or other waiting pawn), or -1 */
   function pick() {
-    const taken = new Set([st.king].concat(st.pawns.map((p) => p.sq), st.pending.map((p) => p.sq)));
+    const taken = new Set([st.king].concat(Array.from(st.walls), st.pawns.map((p) => p.sq), st.pending.map((p) => p.sq)));
     const free = [];
     for (let q = 0; q < N * N; q++) if (!taken.has(q)) free.push(q);
     return free.length ? free[Math.floor(Math.random() * free.length)] : -1;
+  }
+  /** put the walls for the current milestone on the board: the king's square is never a wall, pieces standing on a new wall move to a free square */
+  function applyWalls() {
+    st.walls = wallsFor(st.M, N); st.walls.delete(st.king);
+    st.pawns = st.pawns.filter((p) => { if (!st.walls.has(p.sq)) return true; const q = pick(); if (q < 0) return false; p.sq = q; return true; });
+    st.pending.forEach((p) => { if (st.walls.has(p.sq)) { const q = pick(); if (q >= 0) p.sq = q; } });
+  }
+  /** a new milestone: new walls, and Bishops and THE ROOK join in at their milestones */
+  function checkMilestone() {
+    const M = msOf(S.run);
+    if (M <= st.M) return;
+    st.M = M; applyWalls();
+    const s = stats();
+    let t = `Milestone ${M}! New walls`;
+    if (M === BISHOPS_AT) t = `Milestone ${M}! Bishops are coming`;
+    if (M === ROOK_AT) t = `Milestone ${M}! THE ROOK arrives`;
+    if (s.rook && !st.pawns.some((p) => p.rk) && !st.pending.some((p) => p.rk)) queue(1500, true);
+    toast(t); sfx('milestone');
+    const w = $('.inc-boardwrap'); if (w) { w.classList.remove('inc-msflash'); void w.offsetWidth; w.classList.add('inc-msflash'); setTimeout(() => w.classList.remove('inc-msflash'), 700); }
+    paint();
   }
   /** the next pawn: its square is chosen now and fills up (like the king's cooldown) until it appears */
   function queue(delay, rook) {
@@ -220,7 +316,7 @@
       <header class="game-header">
         <button id="inc-back" class="text-btn" aria-label="Back to menu">&larr; Menu</button>
         <span class="mode-title">Chess Incremental</span>
-        <span class="inc-cur"><span class="inc-crown hidden" id="inc-crown" title="Kings from prestige">&#9818; <b id="inc-kings">0</b></span><span title="Pawns"><i class="inc-pawn" id="inc-pic" style="${pieceCss('pawn')}"></i><b id="inc-pawns">0</b></span></span>
+        <span class="inc-cur"><span class="inc-crown hidden" id="inc-crown" title="Kings from prestige"><i class="inc-pawn" id="inc-kpic" style="${pieceCss('king')}"></i> <b id="inc-kings">0</b></span><span title="Pawns"><i class="inc-pawn" id="inc-pic" style="${pieceCss('pawn')}"></i><b id="inc-pawns">0</b></span></span>
       </header>
       <div class="inc-main">
         <div class="inc-left">
@@ -229,6 +325,7 @@
             <div class="inc-shots" id="inc-shots"></div>
             <span class="inc-chip hidden" id="inc-streak"></span>
           </div>
+          <p class="inc-msbar" id="inc-ms"></p>
           <p class="inc-hint" id="inc-hint">Tap a square next to your king to move. Capture pawns to earn pawns.</p>
         </div>
         <aside class="inc-tree" aria-label="Upgrade tree">
@@ -272,6 +369,7 @@
     bd.classList.toggle('base', !S.mine);
     $('#inc-skin').textContent = 'Skin: ' + (S.mine ? 'mine' : 'base');
     const pic = $('#inc-pic'); if (pic) pic.setAttribute('style', pieceCss('pawn'));
+    const kp = $('#inc-kpic'); if (kp) kp.setAttribute('style', pieceCss('king'));
     bd.querySelectorAll('.inc-pc').forEach((e) => e.remove());
     paint(); renderTree();
   }
@@ -280,7 +378,8 @@
   const TALK = {
     hi: { say: "Hi! I'm MR. Do you want help?", opts: [['Yes, please', 'help'], ['Why are you here?', 'why'], ["What's your name?", 'name'], ['Just chatting', 'chat'], ['Leave', null]] },
     chat: { say: 'Sure, I never get visitors. What do you want to talk about?', opts: [['What is this place?', 'place'], ["Who's the king?", 'king'], ['What about the Rook?', 'rook'], ['What do you do for fun?', 'fun'], ['Back', 'hi']] },
-    help: { say: 'Sure! What do you want to know?', opts: [['How do I earn pawns?', 'earn'], ['What are the two paths?', 'paths'], ['How do the cards work?', 'cards'], ['What is Prestige?', 'pres'], ['Back', 'hi']] },
+    help: { say: 'Sure! What do you want to know?', opts: [['How do I earn pawns?', 'earn'], ['What are the two paths?', 'paths'], ['How do the cards work?', 'cards'], ['What is Prestige?', 'pres'], ['What are milestones?', 'ms'], ['Back', 'hi']] },
+    ms: { say: 'Every few captures you hit a milestone. Walls pop up and the pattern changes every time, but there is always a gap. Bishops show up at milestone 2 and THE ROOK at milestone 4. Prestige resets them.', opts: [['More help', 'help'], ['Leave', null]] },
     earn: { say: 'Move your king onto an enemy pawn to capture it. Every capture pays pawns, and pawns buy cards in the tree. The king needs a short rest after its moves.', opts: [['More help', 'help'], ['Leave', null]] },
     paths: { say: 'Pawn Legion (green, left) brings more pawns and more pawns per capture. Royal Path (blue, right) makes your king faster. Own cards from BOTH and the gold Synergy cards in the middle open up.', opts: [['More help', 'help'], ['Leave', null]] },
     cards: { say: 'Tap a card to read it, tap it again to buy. Light cards you can afford, grey ones not yet, red means you tapped one you can\'t afford. A pulsing line means the next card is ready. A counter like 1/2 means you can buy it more than once.', opts: [['More help', 'help'], ['Leave', null]] },
@@ -416,7 +515,7 @@
     if (lv(x.id) >= maxOf(x)) return baseMax(x) > 1 || maxOf(x) > 1 ? 'MAX' : 'Owned';
     const c = nextCost(x);
     if (x.id === 'pr') { const g = kingsFor(); return g ? `+${g} king${g > 1 ? 's' : ''}` : `Needs ${x.cost} pawns`; }
-    if (x.cur === 'king') return `&#9818; ${c} king${c > 1 ? 's' : ''}`;
+    if (x.cur === 'king') return `<i class="inc-pawn" style="${pieceCss('king')}"></i>${c} king${c > 1 ? 's' : ''}`;
     return `<i class="inc-pawn" style="${pieceCss('pawn')}"></i>${fmt(c)}`;
   };
   /** line colour group: the card's own path, or the path it comes from (Royal Court joins both) */
@@ -458,7 +557,7 @@
     let r;
     if (l >= mx) r = '<span class="ii-ok">' + (mx > 1 ? 'MAX' : 'Owned') + '</span>';
     else if (!unlocked(x)) r = `<span class="ii-m">Needs <b>${x.from.filter((f) => !done(f)).concat(x.need || []).filter((f) => !owns(f) || x.from.includes(f)).map((f) => byId[f].n).join(' and ')}</b> first</span>`;
-    else if (x.id === 'pr') r = kingsFor() >= 1 ? `<button type="button" class="inc-buy" id="inc-buy">Prestige &middot; +${kingsFor()} &#9818;</button>` : `<span class="ii-m">Need <b>${x.cost - S.pawns}</b> more pawns (${x.cost})</span>`;
+    else if (x.id === 'pr') r = kingsFor() >= 1 ? `<button type="button" class="inc-buy" id="inc-buy">Prestige &middot; +${kingsFor()} <i class="inc-pawn" style="${pieceCss('king')}"></i></button>` : `<span class="ii-m">Need <b>${x.cost - S.pawns}</b> more pawns (${x.cost})</span>`;
     else if (wallet(x) >= nextCost(x)) {
       const n = affordable(x);
       r = `<button type="button" class="inc-buy" id="inc-buy">Buy &middot; ${costHtml(x)}</button>` + (left > 1 && n > 1 ? `<button type="button" class="inc-buy" id="inc-buymax">Buy max (${n})</button>` : '');
@@ -533,7 +632,7 @@
     if (!window.confirm(`Prestige: your ${fmt(S.pawns)} pawns become ${g} king${g > 1 ? 's' : ''}. Pawns and the normal upgrades reset, prestige upgrades stay. Do it?`)) return;
     const keep = { root: 1 };
     NODES.forEach((x) => { if (x.pres && owns(x.id)) keep[x.id] = 1; });
-    S.kings += g; S.prestiges++; S.pawns = 0; S.owned = keep; sel = '';
+    S.kings += g; S.prestiges++; S.pawns = 0; S.run = 0; S.owned = keep; sel = '';
     save(); fresh(); renderTree(); paint();
     sfx('prestige');
     toast(`Prestige! +${g} king${g > 1 ? 's' : ''}`);
@@ -550,12 +649,16 @@
   }
 
   /* ------------------------------------------------------------------ playing */
-  /** can the king go from a to b: a straight line (row, column or diagonal) no longer than its reach */
+  /** can the king go from a to b: a straight line (row, column or diagonal) no longer than its reach with no wall in the way, or a knight leap */
   function reaches(a, b, s) {
-    const dx = fi(b) - fi(a), dy = ri(b) - ri(a);
+    if (st && st.walls.has(b)) return false;   // walls cannot be entered
+    const dx = fi(b) - fi(a), dy = ri(b) - ri(a), ax = Math.abs(dx), ay = Math.abs(dy);
     if (!dx && !dy) return false;
+    if (s.knight && ((ax === 1 && ay === 2) || (ax === 2 && ay === 1))) return true;   // a knight leap jumps over walls
     if (s.ortho && dx && dy) return false;   // straight only: no diagonals at all
-    return Math.max(Math.abs(dx), Math.abs(dy)) <= s.reach && (!dx || !dy || Math.abs(dx) === Math.abs(dy));
+    if (!(Math.max(ax, ay) <= s.reach && (!dx || !dy || ax === ay))) return false;
+    for (let i = 1; i < Math.max(ax, ay); i++) if (st && st.walls.has(sqIdx(fi(a) + Math.sign(dx) * i, ri(a) + Math.sign(dy) * i))) return false;   // a wall in the way
+    return true;
   }
   function tap(sq) {
     if (!st) return;
@@ -572,7 +675,7 @@
     st.king = sq;
     if (i >= 0) {
       const p = st.pawns.splice(i, 1)[0];
-      S.caught++;
+      S.caught++; S.run++;
       const gain = p.rk ? gainOf(s) * 3 : p.sc ? gainOf(s) * 2 : gainOf(s, p.sh ? 2 : 0);
       S.pawns += gain; save();
       queue(s.delay, p.rk);
@@ -580,6 +683,7 @@
       sfx('capture', Math.min(8, st.combo = (st.T - (st.lastCap || -1e9) < 3000 ? (st.combo || 0) + 1 : 0))); st.lastCap = st.T;
       burst(sq);
       renderTree();
+      checkMilestone();
     }
     if (i < 0) sfx('move');
     st.ch--;   // a move used; when none are left the cooldown starts
@@ -631,7 +735,7 @@
   }
   /** a waiting pawn appears (if the king stands there it takes another free square) */
   function spawnAt(sq, rk) {
-    if (sq === st.king || st.pawns.some((p) => p.sq === sq)) { sq = pick(); if (sq < 0) return; }
+    if (sq === st.king || st.walls.has(sq) || st.pawns.some((p) => p.sq === sq)) { sq = pick(); if (sq < 0) return; }
     if (rk) { st.pawns.push({ sq, rk: true, next: st.T + 2500 }); sfx('spawnShooter'); return; }
     const sh = Math.random() < stats().shoot;
     const sc = !sh && Math.random() < stats().scared;
@@ -647,7 +751,7 @@
       const f = fi(p.sq) + dx, r = ri(p.sq) + dy;
       if ((!dx && !dy) || f < 0 || r < 0 || f >= N || r >= N) continue;
       const q = sqIdx(f, r);
-      if (q === st.king || waiting.has(q) || st.pawns.some((o) => o.sq === q)) continue;
+      if (q === st.king || st.walls.has(q) || waiting.has(q) || st.pawns.some((o) => o.sq === q)) continue;
       if (far(q) > bv) { bv = far(q); best = q; }
     }
     if (best === p.sq) return false;
@@ -687,10 +791,10 @@
       h.el.style.left = (x / N * 100) + '%'; h.el.style.top = ((N - y) / N * 100) + '%';
     }
   }
-  /** a Shooter fires a bouncy pawn from its square in a random diagonal-ish direction; it vanishes after 3 bounces */
+  /** a Shooter fires a bouncy pawn from its square in a random diagonal-ish direction; it bounces off the edges and walls and vanishes after 6 bounces */
   function fire(p, s) {
     const a = (20 + Math.random() * 50) * Math.PI / 180, qd = Math.floor(Math.random() * 4);
-    const vx = Math.cos(a) * (qd & 1 ? -1 : 1) * 3.2, vy = Math.sin(a) * (qd & 2 ? -1 : 1) * 3.2;   // squares per second
+    const vx = Math.cos(a) * (qd & 1 ? -1 : 1) * 4.2, vy = Math.sin(a) * (qd & 2 ? -1 : 1) * 4.2;   // squares per second
     const el = document.createElement('i'); el.className = 'inc-shot'; el.setAttribute('style', pieceCss('pawn'));
     const w = $('#inc-shots'); if (w) w.appendChild(el);
     sfx('fire');
@@ -701,12 +805,17 @@
     const k = { x: fi(st.king) + 0.5, y: ri(st.king) + 0.5 };
     for (let i = st.shots.length - 1; i >= 0; i--) {
       const h = st.shots[i];
-      h.x += h.vx * dt / 1000; h.y += h.vy * dt / 1000;
+      // walls: bounce off the side that was hit (a corner flips both ways)
+      const wallAt = (x, y) => x >= 0 && y >= 0 && x < N && y < N && st.walls.has(sqIdx(Math.floor(x), Math.floor(y)));
+      const sx = Math.sign(h.vx), sy = Math.sign(h.vy), nx = h.x + h.vx * dt / 1000, ny = h.y + h.vy * dt / 1000;
+      const hitX = wallAt(nx + sx * 0.3, h.y), hitY = wallAt(h.x, ny + sy * 0.3), corner = !hitX && !hitY && wallAt(nx + sx * 0.3, ny + sy * 0.3);
       let hit = false;
+      if (hitX || corner) { h.vx = -h.vx; hit = true; } else h.x = nx;
+      if (hitY || corner) { h.vy = -h.vy; hit = true; } else h.y = ny;
       if (h.x < 0.35) { h.x = 0.35; h.vx = Math.abs(h.vx); hit = true; } else if (h.x > N - 0.35) { h.x = N - 0.35; h.vx = -Math.abs(h.vx); hit = true; }
       if (h.y < 0.35) { h.y = 0.35; h.vy = Math.abs(h.vy); hit = true; } else if (h.y > N - 0.35) { h.y = N - 0.35; h.vy = -Math.abs(h.vy); hit = true; }
       if (hit) { h.b++; sfx('bounce'); }
-      let gone = h.b >= 3;
+      let gone = h.b >= 6;
       if (Math.abs(h.x - k.x) < 0.5 && Math.abs(h.y - k.y) < 0.5) {   // it hit the king
         const loss = Math.min(S.pawns, h.loss);
         S.pawns -= loss; save();
@@ -735,6 +844,7 @@
         if (want === 'king') pc.innerHTML = '<u class="inc-fill"></u><em class="inc-t"></em>';
         c.appendChild(pc);
       }
+      c.classList.toggle('inc-wall', st.walls.has(q));
       c.classList.toggle('inc-go', st.cd <= 0 && reaches(st.king, q, s));
       // the square the next pawn will appear on shows a fill that grows from the middle
       const waiting = st.pending.some((x) => x.sq === q);
@@ -744,6 +854,8 @@
     });
     const pt = fmt(S.pawns), pe = $('#inc-pawns');
     if (pe.textContent !== pt) { pe.textContent = pt; const bx = pe.parentElement; bx.classList.remove('inc-bump'); void bx.offsetWidth; bx.classList.add('inc-bump'); }
+    const mt = $('#inc-ms'), M = msOf(S.run);
+    if (mt) { const t = `Milestone ${M} \u00b7 ${S.run}/${MS_AT(M + 1)} captures${M >= BISHOPS_AT ? '' : ' \u00b7 bishops at ' + MS_AT(BISHOPS_AT)}`; if (mt.textContent !== t) mt.textContent = t; }
     const ch = $('#inc-streak');
     if (ch) { const on = s.moves > 1; ch.classList.toggle('hidden', !on); if (on) ch.textContent = 'Moves ' + (st.cd > 0 ? 0 : st.ch) + '/' + s.moves; }
     bar();

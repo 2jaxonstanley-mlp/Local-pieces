@@ -10,6 +10,17 @@
   const LP = (window.LP = window.LP || {});
   LP.UPDATES = {
     log: [
+    { id: 'u54', date: '2026-12-01', title: 'Chess Incremental: bouncier shots', items: [
+      "Bishop shots now bounce off walls too, and they bounce 6 times instead of 3",
+      "They also fly a bit faster, so keep an eye on them",
+    ] },
+    { id: 'u53', date: '2026-12-01', title: 'Chess Incremental: milestones, walls and Knight Leap', items: [
+      "new: milestones! Every few captures in a run you hit one (20, 50, 90, 140... captures) and you can see your progress under the board. Prestiging resets it",
+      "new: walls. They start at milestone 1 and the pattern changes every milestone, with more walls as you go. There is always a gap so you can reach every square. Walls block your king and pawn spawns",
+      "Bishops (Shooter Pawns) now just start spawning at milestone 2, and THE ROOK arrives at milestone 4. No more buying them with kings, so I removed Second Decree, Shooter Pawns, Rook Decree and THE ROOK from the tree. If you had spent kings on Second Decree or Rook Decree you got them back",
+      "new: Knight Leap (6 kings, after Third Decree). Your king can also move like a knight, and it jumps over walls",
+      "Kings now show the same king picture as your board instead of a plain symbol",
+    ] },
     { id: 'u52', date: '2026-12-01', title: 'Chess Incremental: Pawn Tax and Overflow rework', items: [
       "Overflow now boosts Pawn Tax instead of More Pawns. It has 10 levels and every level lets you buy Pawn Tax 1 more time, so Pawn Tax can go up to 15",
       "Pawn Tax and Overflow now get 1.5x more expensive with every level you buy",
