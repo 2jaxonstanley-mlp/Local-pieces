@@ -25,7 +25,7 @@
   const NODES = [
     { id: 'root', n: 'Pawn Spawning', d: 'Enemy pawns appear, one at a time', cost: 0, at: [0, 0], from: [], fx: {} },
     // pawn gain path from Pawn Spawning, unlocked by Royal Decree: right 2, down 2, right 1, up 2 (pawn cost, resets each prestige)
-    { id: 'g1', n: 'Pawn Tax', d: '+1 pawn on every capture, per level', cost: [25, 50, 80, 110, 140], max: 5, levels: [{ add: 1 }, { add: 1 }, { add: 1 }, { add: 1 }, { add: 1 }], need: ['p1'], at: [1, 0], from: ['root'] },
+    { id: 'g1', n: 'Pawn Tax', d: '+1 pawn on every capture, per level', cost: [25, 38, 56, 84, 127, 190, 285, 427, 641, 961, 1442, 2162, 3244, 4865, 7298], max: 5, levels: [{ add: 1 }, { add: 1 }, { add: 1 }, { add: 1 }, { add: 1 }, { add: 1 }, { add: 1 }, { add: 1 }, { add: 1 }, { add: 1 }, { add: 1 }, { add: 1 }, { add: 1 }, { add: 1 }, { add: 1 }], need: ['p1'], at: [1, 0], from: ['root'] },
     { id: 'sc', n: 'Scared Pawn', d: 'Some pawns run away from you. Worth 2x', more: '20% of pawns are Scared: every 4s they step away from your king, but they are worth 2x a normal capture', cost: 30, at: [-1, 0], from: ['root'], fx: { scared: 0.2 } },
     { id: 'dc', n: 'Double Capture', d: '2 pawns per capture instead of 1', cost: 4, at: [0, -1], from: ['root'], fx: { value: 2 } },
     { id: 'm1', n: 'Capture Multiplier I', d: 'Pawn gain x1.5', cost: 6, at: [0, -2], from: ['dc'], fx: { mul: 1.5 } },
@@ -45,7 +45,7 @@
     // the paths join again
     { id: 'rc', n: 'Royal Court', d: '3 enemy pawns at once, next pawn after 2s', cost: 400, at: [0, -8], from: ['e3', 'k3'], fx: { cap: 3, delay: 2000 } },
     // comes out of Pawn Tax when it is maxed: raises the max level of an earlier numbered upgrade
-    { id: 'gx', n: 'Overflow', d: 'More Pawns can be bought 2 more times', boosts: 'e2', by: 2, cost: 100, need: ['p1'], at: [1, 1], from: ['g1'], fx: {} },
+    { id: 'gx', n: 'Overflow', d: 'Pawn Tax can be bought 1 more time, per level', boosts: 'g1', by: 1, cost: [100, 150, 225, 338, 506, 759, 1139, 1709, 2563, 3844], max: 10, levels: [{}, {}, {}, {}, {}, {}, {}, {}, {}, {}], need: ['p1'], at: [1, 1], from: ['g1'] },
     // prestige
     { id: 'pr', n: 'Prestige', d: 'Trade your pawns for kings (resets pawns and this tree)', cost: 100, at: [0, -9], from: ['rc'], fx: {} },
     { id: 'p1', n: 'Royal Decree', d: 'Pawn gain x1.5 forever. King cooldown x1.25 longer, but +1 move before it', cost: 1, cur: 'king', pres: true, at: [0, -10], from: ['pr'], fx: { mul: 1.5, cdx: 1.25, ch: 1 } },
@@ -57,12 +57,7 @@
     { id: 'bd', n: 'Bigger Board', d: 'The board becomes 9x9. Max pawns on the board x2', cost: 4, cur: 'king', pres: true, at: [1, -11], from: ['p1'], fx: { size: 9, capx: 2 } },
     { id: 'mb', n: 'Massive Board', d: 'The board becomes 11x11. Max pawns on the board x0.5', cost: 6, cur: 'king', pres: true, at: [1, -12], from: ['bd'], fx: { size: 11, capx: 0.5 } },
     // rest of the pawn gain path
-    { id: 'g2', n: 'Pawn Bank', d: 'Pawn gain x1.5', cost: 50, need: ['p1'], at: [2, 0], from: ['g1'], fx: { mul: 1.5 } },
-    { id: 'g3', n: 'Pawn Mine', d: '+3 pawns on every capture', cost: 50, need: ['p1'], at: [2, 1], from: ['g2'], fx: { add: 3 } },
-    { id: 'g4', n: 'Pawn Factory', d: 'Pawn gain x1.5', cost: 100, need: ['p1'], at: [2, 2], from: ['g3'], fx: { mul: 1.5 } },
-    { id: 'g5', n: 'Pawn Fortune', d: 'Pawn gain x2', cost: 200, need: ['p1'], at: [3, 2], from: ['g4'], fx: { mul: 2 } },
-    { id: 'g6', n: 'Pawn Treasury', d: '+5 pawns on every capture', cost: 300, need: ['p1'], at: [3, 1], from: ['g5'], fx: { add: 5 } },
-    { id: 'g7', n: 'Pawn Singularity', d: 'Pawn gain x2', cost: 1000, need: ['p1'], at: [3, 0], from: ['g6'], fx: { mul: 2 } },
+    { id: 'g2', n: 'Pawn Bank', d: 'Pawn gain x1.5', cost: 500, need: ['p1'], at: [2, 0], from: ['g1'], fx: { mul: 1.5 } },
   ];
   /** every card has a number tag (#1, #2...) in this order: the normal upgrades first, then Overflow right after the last of them */
   NODES.forEach((x, i) => { x.num = i + 1; });
@@ -351,7 +346,7 @@
   const baseMax = (x) => x.max || 1;
   const done = (id) => lv(id) >= baseMax(byId[id]);   // reached its normal max (cards after it open up)
   /** the real max level: Overflow-style cards raise it */
-  const maxOf = (x) => baseMax(x) + NODES.reduce((a, b) => a + (b.boosts === x.id && owns(b.id) ? b.by : 0), 0);
+  const maxOf = (x) => baseMax(x) + NODES.reduce((a, b) => a + (b.boosts === x.id ? b.by * lv(b.id) : 0), 0);
   const costAt = (x, l) => (Array.isArray(x.cost) ? x.cost[Math.min(l, x.cost.length - 1)] : x.cost);   // price of the next level when you have l
   const nextCost = (x) => costAt(x, lv(x.id));
   /** a card shows once the card before it on its path has reached its max (Prestige's reward shows together with Prestige) */

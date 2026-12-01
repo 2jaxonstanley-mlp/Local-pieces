@@ -10,6 +10,12 @@
   const LP = (window.LP = window.LP || {});
   LP.UPDATES = {
     log: [
+    { id: 'u52', date: '2026-12-01', title: 'Chess Incremental: Pawn Tax and Overflow rework', items: [
+      "Overflow now boosts Pawn Tax instead of More Pawns. It has 10 levels and every level lets you buy Pawn Tax 1 more time, so Pawn Tax can go up to 15",
+      "Pawn Tax and Overflow now get 1.5x more expensive with every level you buy",
+      "removed: the pawn gain upgrades after Pawn Tax (Pawn Mine, Pawn Factory, Pawn Fortune, Pawn Treasury and Pawn Singularity). The path was getting silly",
+      "Pawn Bank (pawn gain x1.5) is the only one left, and it now costs 500 pawns",
+    ] },
     { id: 'u51', date: '2026-12-01', title: 'Chess Incremental: MR has a lot to say', items: [
       "new: MR got way more dialogue. Ask him why he's there (spoiler: he woke up here), whether he's lonely, where the void came from, who the king is, what he thinks of the Rook and more",
       "He also has a 'Just chatting' menu and a secret or two, so poke around",
