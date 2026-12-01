@@ -10,6 +10,16 @@
   const LP = (window.LP = window.LP || {});
   LP.UPDATES = {
     log: [
+    { id: 'u55', date: '2026-12-01', title: 'Chess Incremental: the Queen, shards and a Knight', items: [
+      "new: the Queen boss! Buy Queen's Summons on the king path (8 kings, after Knight Leap) and you can challenge her at the bottom of the new Shard tree. Survive 30 seconds, her health bar is the timer. One hit and you lose",
+      "new: win and you get 1 to 3 shards, and she gets tougher with new tricks each time: diagonal beams, pawn rain, red squares, popping walls and half-board sweeps. She costs 1 more king every win and has a 2 minute cooldown",
+      "new: the Shard tree grows to the right of the main tree and works the same way, you just pay in shards. Shard Boost, Lucky Shards, Shard Vein, Hunters, Trapped Pawns, the DVD Square and unlocks for new pawn and king upgrades",
+      "new: the Knight enemy shows up at milestone 6. You can't capture it until it's dizzy: it jumps 3 times toward your king, then passes out for 8 seconds. It never fades",
+      "new: Pawn Interest and Kingmaker (a more forgiving king formula) on the pawn path, Hunter's Rhythm (one fewer move, captures give a free move) and Long Reach (3 steps, board grows +3 per level, max 2) on the king path. You unlock them with shards",
+      "Pawns and bishops now fade after 20 seconds, and bishops and rooks get stronger with every milestone",
+      "Rooks are rarer now (1 in 10 spawns), only attack a row OR a column, never both, and the rooks that sweep move at half the speed",
+      "new: I made a new spinning shard icon for the currency, thanks for the spritesheet!",
+    ] },
     { id: 'u54', date: '2026-12-01', title: 'Chess Incremental: bouncier shots', items: [
       "Bishop shots now bounce off walls too, and they bounce 6 times instead of 3",
       "They also fly a bit faster, so keep an eye on them",

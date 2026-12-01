@@ -17,8 +17,8 @@
   const $ = (s, r) => (r || document).querySelector(s);
   const KEY = 'localPieces.incremental';
   const VER = 3;
-  const BASE = { value: 1, add: 0, mul: 1, cap: 1, delay: 4000, cd: 3000, cdx: 1, ch: 0, reach: 1, ortho: 0, shoot: 0, capx: 1, size: 8, rook: 0, scared: 0, knight: 0 };
-  const AGG = { delay: 'min', cd: 'min', add: 'sum', ch: 'sum', mul: 'mul', cdx: 'mul', capx: 'mul' };   // anything else: the highest value wins
+  const BASE = { value: 1, add: 0, mul: 1, cap: 1, delay: 4000, cd: 3000, cdx: 1, ch: 0, reach: 1, ortho: 0, shoot: 0, capx: 1, size: 8, rook: 0, scared: 0, knight: 0, grow: 0, freecap: 0, kmult: 1.43, trap: 0, dvd: 0, passive: 0, aggr: 0, interest: 0, shardx: 1, shardluck: 0, shardmax: 3 };
+  const AGG = { delay: 'min', cd: 'min', add: 'sum', ch: 'sum', grow: 'sum', mul: 'mul', cdx: 'mul', capx: 'mul', shardx: 'mul' };   // anything else: the highest value wins
   const PRESTIGE_AT = 100;   // pawns needed to prestige
 
   /* ------------------------------------------------------------------ the upgrade tree
@@ -53,8 +53,27 @@
     { id: 'p1', n: 'Royal Decree', d: 'Pawn gain x1.5 forever. King cooldown x1.25 longer, but +1 move before it', cost: 1, cur: 'king', pres: true, at: [0, -10], from: ['pr'], fx: { mul: 1.5, cdx: 1.25, ch: 1 } },
     { id: 'p3', n: 'Third Decree', d: 'Pawn gain x2. The king moves up to 2 squares, but only straight: no diagonals', cost: 4, cur: 'king', pres: true, at: [0, -11], from: ['p1'], fx: { mul: 2, reach: 2, ortho: 1 } },
     { id: 'kn', n: 'Knight Leap', d: 'The king can also move like a knight', more: 'The king can also jump like a knight (2 squares one way, 1 the other). It leaps over walls and pieces, and still works with Third Decree', cost: 6, cur: 'king', pres: true, at: [0, -12], from: ['p3'], fx: { knight: 1 } },
+    { id: 'hr', n: "Hunter's Rhythm", d: '1 fewer move before the cooldown, but captures cost no move', more: 'You get 1 move less before the cooldown starts, but a capture does not use up a move, so chains of captures never stop you. Unlocked with shards', cost: 5, cur: 'king', pres: true, unlock: 'uhr', at: [-1, -11], from: ['p1'], fx: { ch: -1, freecap: 1 } },
+    { id: 'gr', n: 'Long Reach', d: 'The king moves up to 3 squares. The board grows by 3 each level', more: 'Level 1: the king moves up to 3 squares in a line and the board grows by 3 (8x8 becomes 11x11). Level 2: the board grows by 3 more and the reach is 4. The number of pawns does not change. Unlocked with shards', cost: [4, 8], max: 2, levels: [{ reach: 3, grow: 3 }, { reach: 4, grow: 3 }], cur: 'king', pres: true, unlock: 'ugr', at: [-2, -11], from: ['p1'] },
+    { id: 'qs', n: "Queen's Summons", d: 'Opens the Shard tree and the Queen boss fight', more: 'Opens the Shard tree to the right of this one. At its bottom you can challenge the Queen: survive 30s to win shards', cost: 8, cur: 'king', pres: true, at: [0, -13], from: ['kn'], fx: {} },
     { id: 'bd', n: 'Bigger Board', d: 'The board becomes 9x9. Max pawns on the board x2', cost: 4, cur: 'king', pres: true, at: [1, -11], from: ['p1'], fx: { size: 9, capx: 2 } },
     { id: 'mb', n: 'Massive Board', d: 'The board becomes 11x11. Max pawns on the board x0.5', cost: 6, cur: 'king', pres: true, at: [1, -12], from: ['bd'], fx: { size: 11, capx: 0.5 } },
+    // new pawn upgrades, opened by shard cards
+    { id: 'pi', n: 'Pawn Interest', d: 'Every 10s you earn 1% of your pawns', more: 'Every 10s you earn 1% of the pawns you have (at most 30 captures worth). Unlocked with shards', cost: 800, unlock: 'upi', need: ['p1'], at: [3, 0], from: ['g2'], fx: { interest: 1 } },
+    { id: 'km', n: 'Kingmaker', d: 'Prestige pays more kings: the 1.43 in the formula goes up', more: 'Kings = floor(log10(pawns / 10) x number). The number starts at 1.43: level 1 makes it 1.7, level 2 makes it 2. Unlocked with shards', cost: [2000, 30000], max: 2, levels: [{ kmult: 1.7 }, { kmult: 2 }], unlock: 'ukm', need: ['p1'], at: [2, 1], from: ['g2'] },
+    // the Shard tree (right of the main tree, opened by Queen's Summons). Paid in shards, kept on prestige
+    { id: 'boss', n: 'Challenge Boss', d: 'Fight the Queen: survive 30s', cost: 0, cur: 'shard', path: 'sd', pres: true, noline: true, at: [6, 0], from: ['qs'] },
+    { id: 'sa', n: 'Shard Boost', d: 'Shards from the Queen +50%', cost: 2, cur: 'shard', path: 'sd', pres: true, at: [6, -1], from: ['boss'], fx: { shardx: 1.5 } },
+    { id: 'sb', n: 'Lucky Shards', d: 'The Queen rolls your shards twice and keeps the higher', cost: 3, cur: 'shard', path: 'sd', pres: true, at: [5, -2], from: ['sa'], fx: { shardluck: 1 } },
+    { id: 'tp', n: 'Trapped Pawns', d: 'Some pawns are trapped: they explode when you linger', more: '18% of pawns are trapped. Get within 2 squares and they beep and glow for 2s, then explode in a 3x3. Being in it costs you. Capturing one pays nothing and sets it off at once', cost: 3, cur: 'shard', path: 'sd', pres: true, at: [6, -2], from: ['sa'], fx: { trap: 0.18 } },
+    { id: 'sc2', n: 'Shard Vein', d: 'The Queen can give up to 5 shards', cost: 4, cur: 'shard', path: 'sd', pres: true, at: [7, -2], from: ['sa'], fx: { shardmax: 5 } },
+    { id: 'ep', n: 'Passive Hunter', d: '+0.1x pawn gain for every passive enemy on the board', more: 'Pawn gain +0.1x for every passive enemy on the board (pawns, trapped pawns and the DVD square)', cost: 4, cur: 'shard', path: 'sd', pres: true, at: [5, -3], from: ['sb'], fx: { passive: 1 } },
+    { id: 'dv', n: 'DVD Square', d: 'A white square bounces around. Corners pay pawns', more: 'A passive white square bounces around the board and ignores walls. Every time it hits a corner the number above its head goes up and you get pawns (more per level and per corner). You cannot capture it. It counts as a passive enemy', cost: [4, 6, 9], max: 3, levels: [{ dvd: 1 }, { dvd: 2 }, { dvd: 3 }], cur: 'shard', path: 'sd', pres: true, at: [6, -3], from: ['tp'] },
+    { id: 'ea', n: 'Aggressive Hunter', d: '+0.1x pawn gain for every aggressive enemy on the board', more: 'Pawn gain +0.1x for every aggressive enemy on the board (bishops, rooks and knights)', cost: 4, cur: 'shard', path: 'sd', pres: true, at: [7, -3], from: ['sc2'], fx: { aggr: 1 } },
+    { id: 'upi', n: 'Unlock: Pawn Interest', d: 'Adds Pawn Interest to the pawn tree', cost: 5, cur: 'shard', path: 'sd', pres: true, at: [5, -4], from: ['ep'], fx: {} },
+    { id: 'ukm', n: 'Unlock: Kingmaker', d: 'Adds Kingmaker to the pawn tree', cost: 6, cur: 'shard', path: 'sd', pres: true, at: [6, -4], from: ['dv'], fx: {} },
+    { id: 'uhr', n: "Unlock: Hunter's Rhythm", d: "Adds Hunter's Rhythm to the king tree", cost: 6, cur: 'shard', path: 'sd', pres: true, at: [7, -4], from: ['ea'], fx: {} },
+    { id: 'ugr', n: 'Unlock: Long Reach', d: 'Adds Long Reach to the king tree', cost: 8, cur: 'shard', path: 'sd', pres: true, at: [7, -5], from: ['uhr'], fx: {} },
     // rest of the pawn gain path
     { id: 'g2', n: 'Pawn Bank', d: 'Pawn gain x1.5', cost: 500, need: ['p1'], at: [2, 0], from: ['g1'], fx: { mul: 1.5 } },
   ];
@@ -63,11 +82,12 @@
   const byId = {}; NODES.forEach((x) => { byId[x.id] = x; });
 
   /* ------------------------------------------------------------------ saved state */
-  const fresh0 = () => ({ v: VER, pawns: 0, owned: { root: 1 }, caught: 0, run: 0, kings: 0, prestiges: 0, mine: 0, seen: 0 });
+  const fresh0 = () => ({ v: VER, pawns: 0, owned: { root: 1 }, caught: 0, run: 0, kings: 0, shards: 0, bossWins: 0, bossAt: 0, prestiges: 0, mine: 0, seen: 0 });
   let S = fresh0();
   try { const x = JSON.parse(localStorage.getItem(KEY)); if (x && x.owned && x.v === VER) S = Object.assign(S, x); } catch (e) { /* ignore */ }
   S.owned.root = 1;
-  if (S.run == null) S.run = S.caught || 0;   // captures this run: milestones count these
+  if (S.run == null) S.run = S.caught || 0;
+  if (S.owned.qs) S.owned.boss = 1;   // the Shard tree opens with Queen's Summons   // captures this run: milestones count these
   // Second Decree and Rook Decree are gone (bishops and the rook now come with milestones): give those kings back
   [['p2', 2], ['rkp', 4]].forEach(([id, c]) => { if (S.owned[id] && !byId[id]) S.kings += c; });
   Object.keys(S.owned).forEach((k) => { if (!byId[k]) delete S.owned[k]; });
@@ -89,17 +109,24 @@
     o.ms = msOf(S.run);
     if (o.ms >= BISHOPS_AT) o.shoot = Math.max(o.shoot, 0.25);   // Shooter Pawns (bishops) start spawning
     if (o.ms >= ROOK_AT) o.rook = 1;                              // THE ROOK starts spawning
+    o.nite = o.ms >= KNIGHT_AT ? 1 : 0;                           // the Knight starts spawning
+    o.n = o.size + o.grow;                                          // board side (Long Reach adds 3 per level)
     o.cap = Math.max(1, Math.round(o.cap * o.capx));   // max pawns on the board (Bigger Board doubles it)
     o.cdTime = o.cd * o.cdx;       // cooldown after the last move
-    o.moves = 1 + o.ch;            // moves before the cooldown starts
+    o.moves = Math.max(1, 1 + o.ch);   // moves before the cooldown starts
     return o;
   }
   /* ------------------------------------------------------------------ milestones: captures this run. They add walls, then Bishops, then THE ROOK */
   const MS_AT = (k) => 5 * k * (k + 3);   // captures needed for milestone k: 20, 50, 90, 140, 200...
   const msOf = (n) => { let k = 0; while (n >= MS_AT(k + 1)) k++; return k; };
-  const BISHOPS_AT = 2, ROOK_AT = 4;
-  const gainOf = (s, extra) => Math.max(1, Math.round((s.value + s.add + (extra || 0)) * s.mul));   // extra = flat base pawns (Shooters)
-  const kingsFor = () => (S.pawns >= PRESTIGE_AT ? Math.floor(Math.log10(S.pawns / 10) * 1.43) : 0);
+  const BISHOPS_AT = 2, ROOK_AT = 4, KNIGHT_AT = 6;
+  const pw = (M, at) => Math.max(0, M - at);   // how many milestones past the one an enemy arrived at: it gets stronger with each
+  /** passive enemies on the board: pawns (not bishops, rooks or knights) and the DVD square. Aggressive: bishops, rooks, knights */
+  const passiveN = () => (st ? st.pawns.filter((p) => !p.sh && !p.rk && !p.kn).length + (st.dvd ? 1 : 0) : 0);
+  const aggrN = () => (st ? st.pawns.filter((p) => p.sh || p.rk || p.kn).length : 0);
+  // extra = flat base pawns (Shooters); raw = without the +0.1x per enemy hunter cards (used for damage, so more enemies do not mean harder hits)
+  const gainOf = (s, extra, raw) => Math.max(1, Math.round((s.value + s.add + (extra || 0)) * s.mul * (raw ? 1 : 1 + (s.passive ? 0.1 * passiveN() : 0) + (s.aggr ? 0.1 * aggrN() : 0))));
+  const kingsFor = () => (S.pawns >= PRESTIGE_AT ? Math.floor(Math.log10(S.pawns / 10) * stats().kmult) : 0);
   const fmt = (n) => {
     n = Math.floor(n);
     if (n < 10000) return String(n);
@@ -116,7 +143,7 @@
     const own = v && v !== 'none';
     const img = own ? v : 'url(pk-kirikun-hd.png)';
     // cells: white king 3, then the black pieces: pawn 6, bishop 7 (Shooters), rook 11. Kirikun sheet: white king (cool, with shades) is cell 3
-    const cell = { king: 3, pawn: 6, bishop: 7, rook: 11 }[kind] || 6;
+    const cell = { king: 3, pawn: 6, bishop: 7, queen: 8, knight: 10, rook: 11 }[kind] || 6;
     return `background-image:${img};background-position:${(cell / 11) * 100}% 50%`;
   }
 
@@ -158,6 +185,8 @@
     buy: (c, t, g) => { tone(c, t, 660, 660, 0.08, 'triangle', g * 0.45); tone(c, t + 0.07, 880, 880, 0.08, 'triangle', g * 0.45); tone(c, t + 0.14, 1320, 1320, 0.16, 'triangle', g * 0.45); },
     prestige: (c, t, g) => { [392, 523, 659, 784, 1047, 1319].forEach((f, i) => tone(c, t + i * 0.09, f, f, 0.22, 'triangle', g * 0.45)); },
     milestone: (c, t, g) => { [523, 659, 784, 1047].forEach((f, i) => tone(c, t + i * 0.07, f, f, 0.14, 'square', g * 0.25)); },
+    jump: (c, t, g) => { tone(c, t, 300, 620, 0.08, 'square', g * 0.22); },
+    boom: (c, t, g) => { noise(c, t, 300, 0.3, g * 0.6, 'lowpass'); tone(c, t, 160, 50, 0.3, 'sawtooth', g * 0.4); },
     tick: (c, t, g) => { tone(c, t, 880, 760, 0.02, 'square', g * 0.08); },
     warn: (c, t, g) => { tone(c, t, 330, 330, 0.09, 'square', g * 0.25); tone(c, t + 0.12, 330, 330, 0.09, 'square', g * 0.25); },
     fire: (c, t, g) => { tone(c, t, 1100, 260, 0.16, 'square', g * 0.22); },
@@ -241,7 +270,7 @@
   let st = null;   // { king, pawns: [{sq}], pending: [time], walls: Set, M: milestone, cd, cdMax, ch, T, last }
   let raf = 0, built = false, sel = '', zoom = 0.8;
 
-  let N = stats().size;   // the board is N x N (8, or 9 with Bigger Board)
+  let N = stats().n;   // the board is N x N (8, 9 or 11, plus 3 per Long Reach level)
   const sqIdx = (f, r) => r * N + f;
   const fi = (q) => q % N, ri = (q) => Math.floor(q / N);
   /** (re)draws the empty squares for the current size */
@@ -267,12 +296,13 @@
   }
   function fresh() {
     const s = stats();
-    setN(s.size, false);
-    st = { king: sqIdx(Math.floor(N / 2), 0), pawns: [], pending: [], walls: new Set(), M: s.ms, shots: [], sweeps: [], cd: 0, cdMax: s.cdTime, ch: s.moves, T: 0, last: 0 };
+    setN(s.n, false);
+    st = { king: sqIdx(Math.floor(N / 2), 0), pawns: [], pending: [], walls: new Set(), M: s.ms, boss: null, dvd: null, nextInt: 10000, shots: [], sweeps: [], cd: 0, cdMax: s.cdTime, ch: s.moves, T: 0, last: 0 };
     st.walls = wallsFor(st.M, N); st.walls.delete(st.king);
     for (let i = 0; i < s.cap; i++) queue(600 + i * 400);
-    if (s.rook) queue(1500, true);
+    if (s.nite) queue(2500, 'kn');
     const sh = $('#inc-shots'); if (sh) sh.innerHTML = '';
+    bossUi(false);
     document.querySelectorAll('#inc-board .inc-sp').forEach((e) => e.remove());
   }
   /** a random empty square (no king, pawn or other waiting pawn), or -1 */
@@ -296,16 +326,17 @@
     const s = stats();
     let t = `Milestone ${M}! New walls`;
     if (M === BISHOPS_AT) t = `Milestone ${M}! Bishops are coming`;
-    if (M === ROOK_AT) t = `Milestone ${M}! THE ROOK arrives`;
-    if (s.rook && !st.pawns.some((p) => p.rk) && !st.pending.some((p) => p.rk)) queue(1500, true);
+    if (M === ROOK_AT) t = `Milestone ${M}! Rooks are coming`;
+    if (M === KNIGHT_AT) t = `Milestone ${M}! A Knight is hunting you`;
+    if (s.nite && !st.pawns.some((p) => p.kn) && !st.pending.some((p) => p.kn)) queue(2500, 'kn');
     toast(t); sfx('milestone');
     const w = $('.inc-boardwrap'); if (w) { w.classList.remove('inc-msflash'); void w.offsetWidth; w.classList.add('inc-msflash'); setTimeout(() => w.classList.remove('inc-msflash'), 700); }
     paint();
   }
   /** the next pawn: its square is chosen now and fills up (like the king's cooldown) until it appears */
-  function queue(delay, rook) {
+  function queue(delay, kind) {
     const sq = pick();
-    if (sq >= 0) st.pending.push({ at: st.T + delay, start: st.T, sq, rk: !!rook });
+    if (sq >= 0) st.pending.push({ at: st.T + delay, start: st.T, sq, rk: kind === true || kind === 'rk', kn: kind === 'kn' });
   }
 
   function build() {
@@ -316,7 +347,7 @@
       <header class="game-header">
         <button id="inc-back" class="text-btn" aria-label="Back to menu">&larr; Menu</button>
         <span class="mode-title">Chess Incremental</span>
-        <span class="inc-cur"><span class="inc-crown hidden" id="inc-crown" title="Kings from prestige"><i class="inc-pawn" id="inc-kpic" style="${pieceCss('king')}"></i> <b id="inc-kings">0</b></span><span title="Pawns"><i class="inc-pawn" id="inc-pic" style="${pieceCss('pawn')}"></i><b id="inc-pawns">0</b></span></span>
+        <span class="inc-cur"><span class="inc-shardbox hidden" id="inc-shardbox" title="Shards from the Queen"><i class="inc-gem"></i> <b id="inc-shards">0</b></span><span class="inc-crown hidden" id="inc-crown" title="Kings from prestige"><i class="inc-pawn" id="inc-kpic" style="${pieceCss('king')}"></i> <b id="inc-kings">0</b></span><span title="Pawns"><i class="inc-pawn" id="inc-pic" style="${pieceCss('pawn')}"></i><b id="inc-pawns">0</b></span></span>
       </header>
       <div class="inc-main">
         <div class="inc-left">
@@ -325,6 +356,7 @@
             <div class="inc-shots" id="inc-shots"></div>
             <span class="inc-chip hidden" id="inc-streak"></span>
           </div>
+          <div class="inc-bossbar hidden" id="inc-bossbar"><span class="inc-bqf"><i class="inc-bq inc-pawn" id="inc-bq"></i></span><div class="inc-bmid"><span class="inc-bn" id="inc-bn">QUEEN</span><div class="inc-bb"><i id="inc-bossfill"></i></div></div><b id="inc-bosst">30s</b></div>
           <p class="inc-msbar" id="inc-ms"></p>
           <p class="inc-hint" id="inc-hint">Tap a square next to your king to move. Capture pawns to earn pawns.</p>
         </div>
@@ -378,8 +410,9 @@
   const TALK = {
     hi: { say: "Hi! I'm MR. Do you want help?", opts: [['Yes, please', 'help'], ['Why are you here?', 'why'], ["What's your name?", 'name'], ['Just chatting', 'chat'], ['Leave', null]] },
     chat: { say: 'Sure, I never get visitors. What do you want to talk about?', opts: [['What is this place?', 'place'], ["Who's the king?", 'king'], ['What about the Rook?', 'rook'], ['What do you do for fun?', 'fun'], ['Back', 'hi']] },
-    help: { say: 'Sure! What do you want to know?', opts: [['How do I earn pawns?', 'earn'], ['What are the two paths?', 'paths'], ['How do the cards work?', 'cards'], ['What is Prestige?', 'pres'], ['What are milestones?', 'ms'], ['Back', 'hi']] },
-    ms: { say: 'Every few captures you hit a milestone. Walls pop up and the pattern changes every time, but there is always a gap. Bishops show up at milestone 2 and THE ROOK at milestone 4. Prestige resets them.', opts: [['More help', 'help'], ['Leave', null]] },
+    help: { say: 'Sure! What do you want to know?', opts: [['How do I earn pawns?', 'earn'], ['What are the two paths?', 'paths'], ['How do the cards work?', 'cards'], ['What is Prestige?', 'pres'], ['What are milestones?', 'ms'], ["What's the Queen?", 'queen'], ['Back', 'hi']] },
+    queen: { say: 'The Queen? She lives behind Queen\'s Summons, at the top of the king path. Challenge her at the bottom of the Shard tree: survive 30s, and her health bar is the timer. She hits hard and learns new tricks every time you beat her.', opts: [['More help', 'help'], ['Leave', null]] },
+    ms: { say: 'Every few captures you hit a milestone. Walls pop up and the pattern changes every time, but there is always a gap. Bishops show up at milestone 2, rooks at 4 (1 in 10 pawns) and a Knight at 6. They get stronger with every milestone. Prestige resets them.', opts: [['More help', 'help'], ['Leave', null]] },
     earn: { say: 'Move your king onto an enemy pawn to capture it. Every capture pays pawns, and pawns buy cards in the tree. The king needs a short rest after its moves.', opts: [['More help', 'help'], ['Leave', null]] },
     paths: { say: 'Pawn Legion (green, left) brings more pawns and more pawns per capture. Royal Path (blue, right) makes your king faster. Own cards from BOTH and the gold Synergy cards in the middle open up.', opts: [['More help', 'help'], ['Leave', null]] },
     cards: { say: 'Tap a card to read it, tap it again to buy. Light cards you can afford, grey ones not yet, red means you tapped one you can\'t afford. A pulsing line means the next card is ready. A counter like 1/2 means you can buy it more than once.', opts: [['More help', 'help'], ['Leave', null]] },
@@ -394,7 +427,7 @@
     face: { say: "Don't ask me, I woke up with this face. Finger to my lips... either I'm keeping a secret or telling you to shush. I forgot which.", opts: [['Tell me a secret', 'secret'], ['Back', 'hi']] },
     secret: { say: 'Okay, one tip. Tap a card once to read it, tap again to buy. And Buy max is for when you are feeling rich. Shh.', opts: [['Back', 'hi'], ['Leave', null]] },
     king: { say: 'The white one with the shades? He never says a word. Very cool. I think he is a bit scared of the Rook though.', opts: [['What about the Rook?', 'rook'], ['Back', 'chat']] },
-    rook: { say: 'THE ROOK scares me. I stay in my corner, far from its row and column. Smart, right?', opts: [["Who's the king?", 'king'], ['Back', 'chat']] },
+    rook: { say: 'Rooks scare me. I stay in my corner, far from their rows and columns. Smart, right? The Knight is worse: it hops three times and then falls over.', opts: [["Who's the king?", 'king'], ['Back', 'chat']] },
     fun: { say: 'I count the stars. There are a few near the tree and I named every one. Please do not ask me what they are called.', opts: [['Back', 'chat'], ['Leave', null]] },
     bye: { say: 'See you around!', opts: [] },
   };
@@ -450,9 +483,9 @@
   const nextCost = (x) => costAt(x, lv(x.id));
   /** a card shows once the card before it on its path has reached its max (Prestige's reward shows together with Prestige) */
   const needs = (x) => (x.need || []).every(owns);   // extra upgrades that must be owned (Royal Decree, for the gain path)
-  const visible = (x) => x.id === 'root' || owns(x.id) || ((x.id === 'pr' || x.id === 'p1') ? !!S.seen : needs(x) && x.from.some(done));
+  const visible = (x) => (!x.unlock || owns(x.unlock)) && (x.id === 'root' || owns(x.id) || ((x.id === 'pr' || x.id === 'p1') ? !!S.seen : needs(x) && x.from.some(done)));
   const unlocked = (x) => x.id === 'p1' || (needs(x) && x.from.every(done));
-  const wallet = (x) => (x.cur === 'king' ? S.kings : S.pawns);
+  const wallet = (x) => (x.cur === 'king' ? S.kings : x.cur === 'shard' ? S.shards : S.pawns);
   const canBuy = (x) => !!x && lv(x.id) < maxOf(x) && unlocked(x) && wallet(x) >= nextCost(x) && (x.id !== 'pr' || kingsFor() >= 1);
   function buildTree() {
     const cv = $('#inc-canvas');
@@ -463,7 +496,7 @@
     cv.style.width = W + 'px'; cv.style.height = H + 'px';
     let lines = '', nodes = '';
     NODES.forEach((x) => {
-      x.from.forEach((f) => {
+      if (!x.noline) x.from.forEach((f) => {
         const p = byId[f], x0 = X(p.at[0]), y0 = Y(p.at[1]), x1 = X(x.at[0]), y1 = Y(x.at[1]), my = (y0 + y1) / 2;
         lines += `<path data-l="${x.id}" data-f="${f}" d="M${x0} ${y0} C ${x0} ${my}, ${x1} ${my}, ${x1} ${y1}"/>`;
       });
@@ -471,7 +504,7 @@
     });
     // names of the two main paths
     const lab = (t, c, r, f, cls) => `<span class="inc-lab ${cls}" data-for="${f}" style="left:${X(c)}px;top:${Y(r)}px">${t}</span>`;
-    nodes += lab('PAWN LEGION', -1, -3.4, 'e1', 'pl') + lab('ROYAL PATH', 1, -3.4, 'k1', 'rp');
+    nodes += lab('PAWN LEGION', -1, -3.4, 'e1', 'pl') + lab('ROYAL PATH', 1, -3.4, 'k1', 'rp') + lab('SHARD TREE', 6, 0.75, 'boss', 'sd');
     cv.innerHTML = `<svg class="inc-lines" width="${W}" height="${H}">${lines}</svg>${nodes}`;
     cv.addEventListener('click', (e) => {
       const b = e.target.closest('.inc-node');
@@ -512,10 +545,12 @@
   }
   const costHtml = (x) => {
     if (x.id === 'root') return 'Start';
+    if (x.id === 'boss') return 'Fight';
     if (lv(x.id) >= maxOf(x)) return baseMax(x) > 1 || maxOf(x) > 1 ? 'MAX' : 'Owned';
     const c = nextCost(x);
     if (x.id === 'pr') { const g = kingsFor(); return g ? `+${g} king${g > 1 ? 's' : ''}` : `Needs ${x.cost} pawns`; }
     if (x.cur === 'king') return `<i class="inc-pawn" style="${pieceCss('king')}"></i>${c} king${c > 1 ? 's' : ''}`;
+    if (x.cur === 'shard') return `<i class="inc-gem"></i>${c} shard${c > 1 ? 's' : ''}`;
     return `<i class="inc-pawn" style="${pieceCss('pawn')}"></i>${fmt(c)}`;
   };
   /** line colour group: the card's own path, or the path it comes from (Royal Court joins both) */
@@ -555,14 +590,21 @@
     if (!x || !visible(x)) { el.innerHTML = '<span class="ii-m">Tap an upgrade to see what it does. Tap it again to buy it. Drag to look around, + and &minus; zoom.</span>'; return; }
     const l = lv(x.id), mx = maxOf(x), left = mx - l;
     let r;
+    if (x.id === 'boss') {
+      const cd = bossCd(), cost = bossCost();
+      r = st && st.boss ? '<span class="ii-m">The fight is on!</span>' : cd > 0 ? `<span class="ii-m">The Queen rests: <b>${Math.floor(cd / 60000)}:${String(Math.ceil(cd / 1000) % 60).padStart(2, '0')}</b></span>` : S.kings >= cost ? `<button type="button" class="inc-buy" id="inc-buy">Challenge &middot; <i class="inc-pawn" style="${pieceCss('king')}"></i>${cost} king${cost > 1 ? 's' : ''}</button>` : `<span class="ii-m">Needs <b>${cost}</b> king${cost > 1 ? 's' : ''} to challenge</span>`;
+      el.innerHTML = `<span class="ii-t"><b>#${x.num} ${x.n}</b> <i class="ii-lv">Queen LV ${S.bossWins + 1}</i> Survive 30s against the Queen: her health bar is the timer. Any hit and you lose. Win for shards. She gets stronger and costs more every time you beat her (won ${S.bossWins}x).</span><span class="ii-r">${r}</span>`;
+      const bb = $('#inc-buy'); if (bb) bb.onclick = bossStart;
+      return;
+    }
     if (l >= mx) r = '<span class="ii-ok">' + (mx > 1 ? 'MAX' : 'Owned') + '</span>';
     else if (!unlocked(x)) r = `<span class="ii-m">Needs <b>${x.from.filter((f) => !done(f)).concat(x.need || []).filter((f) => !owns(f) || x.from.includes(f)).map((f) => byId[f].n).join(' and ')}</b> first</span>`;
     else if (x.id === 'pr') r = kingsFor() >= 1 ? `<button type="button" class="inc-buy" id="inc-buy">Prestige &middot; +${kingsFor()} <i class="inc-pawn" style="${pieceCss('king')}"></i></button>` : `<span class="ii-m">Need <b>${x.cost - S.pawns}</b> more pawns (${x.cost})</span>`;
     else if (wallet(x) >= nextCost(x)) {
       const n = affordable(x);
       r = `<button type="button" class="inc-buy" id="inc-buy">Buy &middot; ${costHtml(x)}</button>` + (left > 1 && n > 1 ? `<button type="button" class="inc-buy" id="inc-buymax">Buy max (${n})</button>` : '');
-    } else r = `<span class="ii-m">Need <b>${fmt(nextCost(x) - wallet(x))}</b> more ${x.cur === 'king' ? 'kings' : 'pawns'} (${fmt(nextCost(x))})</span>`;
-    const extra = x.id === 'pr' ? ' Kings = floor(log10(pawns / 10) * 1.43).' : '';
+    } else r = `<span class="ii-m">Need <b>${fmt(nextCost(x) - wallet(x))}</b> more ${x.cur === 'king' ? 'kings' : x.cur === 'shard' ? 'shards' : 'pawns'} (${fmt(nextCost(x))})</span>`;
+    const extra = x.id === 'pr' ? ` Kings = floor(log10(pawns / 10) * ${stats().kmult}).` : '';
     const lvTxt = mx > 1 ? ` <i class="ii-lv">Level ${l}/${mx}</i>` : '';
     el.innerHTML = `<span class="ii-t"><b>#${x.num} ${x.n}</b>${lvTxt} ${x.more || x.d}.${extra}</span><span class="ii-r">${r}</span>`;
     const bb = $('#inc-buy'); if (bb) bb.onclick = () => buy(x.id);
@@ -570,14 +612,15 @@
   }
   function head() {
     const s = stats();
-    $('#inc-stats').innerHTML = `<span><b>${fmt(gainOf(s))}</b>/capture</span><span><b>${s.cap}</b> pawn${s.cap > 1 ? 's' : ''} at once</span><span><b>${secs(s.delay)}</b> spawn</span><span><b>${secs(s.cdTime)}</b> king</span>${s.moves > 1 ? `<span><b>${s.moves}</b> moves per cooldown</span>` : ''}${s.size > 8 ? `<span><b>${s.size}x${s.size}</b> board</span>` : ''}${s.ortho ? '<span>straight only, <b>2</b> squares</span>' : ''}${s.shoot ? `<span><b>${Math.round(s.shoot * 100)}%</b> shooters</span>` : ''}${s.scared ? `<span><b>${Math.round(s.scared * 100)}%</b> scared</span>` : ''}<span>${S.caught} captured</span>`;
+    $('#inc-stats').innerHTML = `<span><b>${fmt(gainOf(s))}</b>/capture</span><span><b>${s.cap}</b> pawn${s.cap > 1 ? 's' : ''} at once</span><span><b>${secs(s.delay)}</b> spawn</span><span><b>${secs(s.cdTime)}</b> king</span>${s.moves > 1 ? `<span><b>${s.moves}</b> moves per cooldown</span>` : ''}${s.n > 8 ? `<span><b>${s.n}x${s.n}</b> board</span>` : ''}${s.ortho ? `<span>straight only, <b>${s.reach}</b> squares</span>` : s.reach > 1 ? `<span><b>${s.reach}</b> squares</span>` : ''}${s.shoot ? `<span><b>${Math.round(s.shoot * 100)}%</b> shooters</span>` : ''}${s.scared ? `<span><b>${Math.round(s.scared * 100)}%</b> scared</span>` : ''}<span>${S.caught} captured</span>`;
     $('#inc-kings').textContent = S.kings; $('#inc-crown').classList.toggle('hidden', !S.kings && !S.prestiges);
+    $('#inc-shards').textContent = S.shards; $('#inc-shardbox').classList.toggle('hidden', !owns('qs') && !S.shards);
     const cb = $('#inc-cheap'); if (cb) cb.disabled = !cheapest();
   }
   /** pay for one level (no screen updates yet) */
   function payLevel(x) {
     const c = nextCost(x);
-    if (x.cur === 'king') S.kings -= c; else S.pawns -= c;
+    if (x.cur === 'king') S.kings -= c; else if (x.cur === 'shard') S.shards -= c; else S.pawns -= c;
     S.owned[x.id] = lv(x.id) + 1;
   }
   /** what changed in the game after buying: cooldown, extra moves, board size, pawns at once, the Rook */
@@ -586,10 +629,9 @@
     const s = stats();
     st.cdMax = s.cdTime;
     if (s.moves > before.moves && st.cd <= 0) st.ch = Math.min(s.moves, st.ch + (s.moves - before.moves));
-    if (s.size !== before.size) setN(s.size, true);
-    const plain = (a) => a.filter((q) => !q.rk).length;   // the Rook is extra: it does not count towards the max pawns
-    while (plain(st.pawns) + plain(st.pending) < s.cap && pick() >= 0) queue(500);
-    if (s.rook && !before.rook) queue(800, true);
+    if (s.n !== before.n) setN(s.n, true);
+    const plain = (a) => a.filter((q) => !q.kn).length;   // the Knight is extra: it does not count towards the max pawns
+    while (!st.boss && plain(st.pawns) + plain(st.pending) < s.cap && pick() >= 0) queue(500);
     renderTree(); paint();
   }
   function pulseCard(id) { const b = $(`.inc-node[data-n="${id}"]`); if (b) { b.classList.remove('bought'); void b.offsetWidth; b.classList.add('bought'); } }
@@ -598,7 +640,17 @@
     if (!canBuy(x)) { sfx('deny'); shake($(`.inc-node[data-n="${id}"]`)); return; }
     if (id === 'pr') { prestige(); return; }
     const before = stats();
-    payLevel(x); afterBuy(before); pulseCard(id);
+    payLevel(x);
+    if (id === 'qs') S.owned.boss = 1;   // the Shard tree opens
+    afterBuy(before); pulseCard(id);
+    if (id === 'qs') showBoss();
+  }
+  /** scroll the tree to the Challenge Boss card */
+  function showBoss() {
+    const b = $('.inc-node[data-n="boss"]'), sc = $('#inc-scroll');
+    if (!b || !sc) return;
+    sel = 'boss'; renderTree();
+    sc.scrollTo({ left: Math.max(0, b.offsetLeft * zoom - sc.clientWidth / 2), top: Math.max(0, b.offsetTop * zoom - sc.clientHeight / 2), behavior: 'smooth' });
   }
   /** buy as many levels of this card as you can afford */
   function buyMax(id) {
@@ -612,7 +664,7 @@
   function cheapest() {
     let best = null, bc = Infinity;
     NODES.forEach((x) => {
-      if (x.cur === 'king' || x.id === 'pr' || !visible(x) || !canBuy(x)) return;
+      if (x.cur || x.id === 'pr' || !visible(x) || !canBuy(x)) return;
       const c = nextCost(x);
       if (c < bc) { bc = c; best = x; }
     });
@@ -629,6 +681,7 @@
   function prestige() {
     const g = kingsFor();
     if (g < 1) return;
+    if (st && st.boss) { toast('Not during the Queen fight'); return; }
     if (!window.confirm(`Prestige: your ${fmt(S.pawns)} pawns become ${g} king${g > 1 ? 's' : ''}. Pawns and the normal upgrades reset, prestige upgrades stay. Do it?`)) return;
     const keep = { root: 1 };
     NODES.forEach((x) => { if (x.pres && owns(x.id)) keep[x.id] = 1; });
@@ -664,6 +717,7 @@
     if (!st) return;
     const s = stats();
     if (!reaches(st.king, sq, s)) return;
+    if (st.pawns.some((p) => p.sq === sq && p.kn && p.ph !== 'dizzy')) { sfx('deny'); return; }   // a Knight can only be taken while it is dizzy
     if (st.cd > 0) { sfx('deny'); shake($('.inc-king')); return; }
     go(sq);
     const h = $('#inc-hint'); if (h && S.caught > 2) h.textContent = 'Upgrades are in the tree on the right: it starts at the bottom and grows upward.';
@@ -673,20 +727,28 @@
     const i = st.pawns.findIndex((p) => p.sq === sq);
     const kEl = $('.inc-king'), from = kEl ? kEl.getBoundingClientRect() : null;
     st.king = sq;
+    let captured = false;
     if (i >= 0) {
       const p = st.pawns.splice(i, 1)[0];
-      S.caught++; S.run++;
-      const gain = p.rk ? gainOf(s) * 3 : p.sc ? gainOf(s) * 2 : gainOf(s, p.sh ? 2 : 0);
-      S.pawns += gain; save();
-      queue(s.delay, p.rk);
-      pop(sq, '+' + fmt(gain), p.sh || p.rk || p.sc ? 'lucky' : '');
-      sfx('capture', Math.min(8, st.combo = (st.T - (st.lastCap || -1e9) < 3000 ? (st.combo || 0) + 1 : 0))); st.lastCap = st.T;
-      burst(sq);
-      renderTree();
-      checkMilestone();
+      captured = true;
+      if (st.boss) { pop(sq, 'x', ''); burst(sq); sfx('capture', 0); }   // the Queen's helpers pay nothing
+      else if (p.tr) {                                                    // a trapped pawn pays nothing and goes off at once
+        pop(sq, '0', 'bad'); boomAt(sq); queue(s.delay);
+        if (hurt(gainOf(s, 2, true))) return;
+      } else {
+        S.caught++; S.run++;
+        const gain = p.kn ? gainOf(s) * 4 : p.rk ? gainOf(s) * 3 : p.sc ? gainOf(s) * 2 : gainOf(s, p.sh ? 2 : 0);
+        S.pawns += gain; save();
+        queue(p.kn ? s.delay * 2 + 3000 : s.delay, p.kn ? 'kn' : undefined);
+        pop(sq, '+' + fmt(gain), p.sh || p.rk || p.sc || p.kn ? 'lucky' : '');
+        sfx('capture', Math.min(8, st.combo = (st.T - (st.lastCap || -1e9) < 3000 ? (st.combo || 0) + 1 : 0))); st.lastCap = st.T;
+        burst(sq);
+        renderTree();
+        checkMilestone();
+      }
     }
     if (i < 0) sfx('move');
-    st.ch--;   // a move used; when none are left the cooldown starts
+    if (!(captured && s.freecap)) st.ch--;   // a move used (Hunter's Rhythm: not when you capture); when none are left the cooldown starts
     st.cdMax = s.cdTime;
     st.cd = st.ch > 0 ? 0 : st.cdMax;
     paint();
@@ -733,15 +795,21 @@
     void k.offsetWidth;
     k.style.transition = 'transform .16s steps(5)'; k.style.transform = '';
   }
-  /** a waiting pawn appears (if the king stands there it takes another free square) */
-  function spawnAt(sq, rk) {
+  /** a waiting pawn appears (if the king stands there it takes another free square). Pawns and bishops fade after 20s; the Rook and the Knight stay */
+  function spawnAt(sq, rk, kn) {   // (rk is not used any more: Rooks are a 10% roll on normal spawns)
     if (sq === st.king || st.walls.has(sq) || st.pawns.some((p) => p.sq === sq)) { sq = pick(); if (sq < 0) return; }
-    if (rk) { st.pawns.push({ sq, rk: true, next: st.T + 2500 }); sfx('spawnShooter'); return; }
-    const sh = Math.random() < stats().shoot;
-    const sc = !sh && Math.random() < stats().scared;
-    st.pawns.push({ sq, sh, sc, next: st.T + (sc ? 4000 : 5000) });
+    const s = stats();
+    if (kn) { st.pawns.push({ sq, kn: true, ph: 'hunt', n: 0, next: st.T + 1500 }); sfx('spawnShooter'); return; }
+    const rkr = s.rook && Math.random() < 0.1;   // from milestone 4, 1 in 10 spawns is a Rook
+    if (rkr) { st.pawns.push({ sq, rk: true, next: st.T + 2500, exp: st.T + 20000 }); sfx('spawnShooter'); return; }
+    const sh = Math.random() < s.shoot;
+    const sc = !sh && Math.random() < s.scared;
+    const tr = !sh && !sc && Math.random() < s.trap;
+    st.pawns.push({ sq, sh, sc, tr, next: st.T + (sc ? 4000 : shotGap(s)), exp: st.T + 20000 });
     sfx(sh ? 'spawnShooter' : 'spawn');
   }
+  const shotGap = (s) => Math.max(2200, 5000 - 280 * pw(s.ms, BISHOPS_AT));   // bishops fire faster every milestone
+  const rookGap = (s) => Math.max(1100, 2500 - 160 * pw(s.ms, ROOK_AT));       // and the Rook sweeps more often
   /** a Scared pawn steps to the free neighbouring square that is furthest from the king (stays put if it is already as far as it can get) */
   function flee(p) {
     const far = (q) => Math.max(Math.abs(fi(q) - fi(st.king)), Math.abs(ri(q) - ri(st.king))) * 100 + Math.hypot(fi(q) - fi(st.king), ri(q) - ri(st.king));
@@ -757,17 +825,30 @@
     if (best === p.sq) return false;
     p.sq = best; return true;
   }
-  /** The Rook flashes the king's row and column; 0.7s later a rook sweeps across each from a random end */
-  function sweep(s) { sweepOne(s, true, ri(st.king)); sweepOne(s, false, fi(st.king)); }   // the king's row and the king's column
+  /** the king takes a hit: pawns are lost (in the Queen fight any hit ends the fight). Returns true when the fight ended */
+  function hurt(loss) {
+    if (st.boss) { bossEnd(false); return true; }
+    loss = Math.min(S.pawns, Math.max(1, Math.round(loss)));
+    S.pawns -= loss; save();
+    pop(st.king, '-' + fmt(loss), 'bad'); sfx('hurt'); hurtFx(); renderTree(); paint();
+    return false;
+  }
+  /** A Rook flashes the king's row OR column (never both at once; from milestone 7 also a random parallel lane per 3 milestones); a moment later a rook sweeps across it from a random end */
+  function sweep(s) {
+    const row = Math.random() < 0.5;
+    sweepOne(s, row, row ? ri(st.king) : fi(st.king));
+    for (let i = 0; i < Math.floor(pw(s.ms, ROOK_AT) / 3); i++) sweepOne(s, row, Math.floor(Math.random() * N));
+  }
   function sweepOne(s, row, idx) {
-    const dir = Math.random() < 0.5 ? 1 : -1;
+    const dir = Math.random() < 0.5 ? 1 : -1, k = pw(s.ms, ROOK_AT);
     const w = $('#inc-shots'); if (!w) return;
     const lane = document.createElement('i'); lane.className = 'inc-lane';
     if (row) { lane.style.cssText = `left:0;width:100%;top:${(N - 1 - idx) / N * 100}%;height:${100 / N}%`; }
     else { lane.style.cssText = `top:0;height:100%;left:${idx / N * 100}%;width:${100 / N}%`; }
     const el = document.createElement('i'); el.className = 'inc-shot inc-sw'; el.setAttribute('style', pieceCss('rook')); el.style.display = 'none';
     w.appendChild(lane); w.appendChild(el);
-    st.sweeps.push({ row, idx, dir, t: 0, pos: dir > 0 ? -0.5 : N + 0.5, loss: gainOf(s, 2), hit: false, lane, el });   // loss = the bishop's hit (half a Shooter's reward) x2
+    // stronger every milestone: shorter warning, faster sweep, bigger hit
+    st.sweeps.push({ row, idx, dir, t: 0, warn: Math.max(420, 700 - 35 * k), spd: 5 + 0.25 * k, pos: dir > 0 ? -0.5 : N + 0.5, loss: gainOf(s, 2, true) * (1 + 0.15 * k), hit: false, lane, el });
     sfx('warn');
   }
   /** moves the sweeping rooks: warning first, then a fast sweep that hurts the king if it is still on the lane */
@@ -776,31 +857,30 @@
     for (let i = st.sweeps.length - 1; i >= 0; i--) {
       const h = st.sweeps[i];
       h.t += dt;
-      if (h.t < 700) continue;                                   // still warning
+      if (h.t < h.warn) continue;                                // still warning
       if (h.lane) { h.lane.remove(); h.lane = null; h.el.style.display = ''; sfx('fire'); }
-      h.pos += h.dir * 10 * dt / 1000;                            // squares per second
+      h.pos += h.dir * h.spd * dt / 1000;                          // squares per second
       const along = h.row ? kx : ky, on = h.row ? ri(st.king) === h.idx : fi(st.king) === h.idx;
       if (!h.hit && on && Math.abs(h.pos - along) < 0.6) {
         h.hit = true;
-        const loss = Math.min(S.pawns, h.loss);
-        S.pawns -= loss; save();
-        pop(st.king, '-' + fmt(loss), 'bad'); sfx('hurt'); hurtFx(); renderTree(); paint();
+        if (hurt(h.loss)) return;
       }
       if (h.pos < -0.7 || h.pos > N + 0.7) { h.el.remove(); st.sweeps.splice(i, 1); continue; }
       const x = h.row ? h.pos : h.idx + 0.5, y = h.row ? h.idx + 0.5 : h.pos;
       h.el.style.left = (x / N * 100) + '%'; h.el.style.top = ((N - y) / N * 100) + '%';
     }
   }
-  /** a Shooter fires a bouncy pawn from its square in a random diagonal-ish direction; it bounces off the edges and walls and vanishes after 6 bounces */
+  /** a Shooter fires a bouncy pawn from its square in a random diagonal-ish direction; it bounces off the edges and walls and vanishes after 6 bounces. Faster and harder every milestone */
   function fire(p, s) {
+    const k = pw(s.ms, BISHOPS_AT), sp = 4.2 + 0.2 * k;
     const a = (20 + Math.random() * 50) * Math.PI / 180, qd = Math.floor(Math.random() * 4);
-    const vx = Math.cos(a) * (qd & 1 ? -1 : 1) * 4.2, vy = Math.sin(a) * (qd & 2 ? -1 : 1) * 4.2;   // squares per second
+    const vx = Math.cos(a) * (qd & 1 ? -1 : 1) * sp, vy = Math.sin(a) * (qd & 2 ? -1 : 1) * sp;   // squares per second
     const el = document.createElement('i'); el.className = 'inc-shot'; el.setAttribute('style', pieceCss('pawn'));
     const w = $('#inc-shots'); if (w) w.appendChild(el);
     sfx('fire');
-    st.shots.push({ x: fi(p.sq) + 0.5, y: ri(p.sq) + 0.5, vx, vy, b: 0, loss: gainOf(s, 2) / 2, el });
+    st.shots.push({ x: fi(p.sq) + 0.5, y: ri(p.sq) + 0.5, vx, vy, b: 0, loss: gainOf(s, 2, true) / 2 * (1 + 0.12 * k), el });
   }
-  /** moves the bouncy pawns, bounces them off the walls and checks for the king */
+  /** moves the bouncy pawns, bounces them off the edges and walls and checks for the king */
   function moveShots(dt) {
     const k = { x: fi(st.king) + 0.5, y: ri(st.king) + 0.5 };
     for (let i = st.shots.length - 1; i >= 0; i--) {
@@ -817,14 +897,278 @@
       if (hit) { h.b++; sfx('bounce'); }
       let gone = h.b >= 6;
       if (Math.abs(h.x - k.x) < 0.5 && Math.abs(h.y - k.y) < 0.5) {   // it hit the king
-        const loss = Math.min(S.pawns, h.loss);
-        S.pawns -= loss; save();
-        pop(st.king, '-' + (Math.round(loss * 10) / 10), 'bad'); sfx('hurt');
-        hurtFx(); renderTree(); paint(); gone = true;
+        h.el.remove(); st.shots.splice(i, 1);
+        if (hurt(h.loss)) return;
+        continue;
       }
       if (gone) { h.el.remove(); st.shots.splice(i, 1); continue; }
       h.el.style.left = (h.x / N * 100) + '%'; h.el.style.top = ((N - h.y) / N * 100) + '%';
     }
+  }
+
+  /** the Knight: 3 jumps toward the king (0.4s apart), then it is dizzy for 8s and can be taken. Stronger every milestone. A jump that lands on the king is a hit */
+  function knightTick(p, s) {
+    const k = pw(s.ms, KNIGHT_AT);
+    if (p.ph === 'dizzy') { if (st.T >= p.next) { p.ph = 'hunt'; p.n = 0; p.next = st.T + 900; return true; } return false; }
+    if (st.T < p.next) return false;
+    const f0 = fi(p.sq), r0 = ri(p.sq), kf = fi(st.king), kr = ri(st.king);
+    const taken = new Set(st.pawns.filter((o) => o !== p).map((o) => o.sq).concat(st.pending.map((o) => o.sq)));
+    let best = -1, bd = 1e9;
+    [[1, 2], [2, 1], [-1, 2], [-2, 1], [1, -2], [2, -1], [-1, -2], [-2, -1]].forEach(([dx, dy]) => {
+      const f = f0 + dx, r = r0 + dy;
+      if (f < 0 || r < 0 || f >= N || r >= N) return;
+      const q = sqIdx(f, r);
+      if (st.walls.has(q) || taken.has(q)) return;
+      const d = Math.hypot(f - kf, r - kr) + Math.random() * 0.01;
+      if (d < bd) { bd = d; best = q; }
+    });
+    p.n++;
+    const dizzy = () => { p.ph = 'dizzy'; p.next = st.T + Math.max(4500, 8000 - 300 * k); };
+    if (best === st.king) {                       // it jumps onto the king: a hit, then it is dizzy where it stands
+      dizzy(); sfx('jump');
+      const dead = hurt(gainOf(s, 2, true) * (1 + 0.2 * k));
+      return !dead;
+    }
+    if (best >= 0) { p.sq = best; sfx('jump'); }
+    if (p.n >= 3 || best < 0) dizzy(); else p.next = st.T + Math.max(250, 400 - 20 * k);
+    return true;
+  }
+  /** a trapped pawn goes off: the 3x3 around it flashes, and the king is hurt if it stands in it */
+  function boomAt(sq) {
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      const f = fi(sq) + dx, r = ri(sq) + dy;
+      if (f < 0 || r < 0 || f >= N || r >= N) continue;
+      const c = $(`#inc-board .square[data-s="${sqIdx(f, r)}"]`);
+      if (c) { c.classList.add('inc-boom'); setTimeout(() => c.classList.remove('inc-boom'), 450); }
+    }
+    sfx('boom');
+  }
+  function trapTick(s) {
+    let changed = false;
+    st.pawns.slice().forEach((p) => {
+      if (!p.tr) return;
+      const near = Math.max(Math.abs(fi(p.sq) - fi(st.king)), Math.abs(ri(p.sq) - ri(st.king)));
+      if (!p.arm && near <= 2) { p.arm = st.T + 2000; p.beep = st.T; changed = true; }
+      if (!p.arm) return;
+      if (st.T >= p.beep) { sfx('warn'); p.beep += 450; }
+      if (st.T >= p.arm) {
+        st.pawns.splice(st.pawns.indexOf(p), 1); queue(s.delay); changed = true;
+        boomAt(p.sq);
+        if (Math.max(Math.abs(fi(p.sq) - fi(st.king)), Math.abs(ri(p.sq) - ri(st.king))) <= 1) hurt(gainOf(s, 2, true));
+      }
+    });
+    return changed;
+  }
+
+  /** the DVD square: bounces around ignoring walls; each corner hit adds 1 to the number over its head and pays pawns */
+  const DVD_V = [2, 1.5];   // squares per second (the 4:3 ratio makes it hit a corner every 4 sideways trips)
+  function dvdTick(dt, s) {
+    const w = $('#inc-shots');
+    if (!s.dvd || !w) { if (st.dvd) { if (st.dvd.el) st.dvd.el.remove(); st.dvd = null; } return; }
+    if (!st.dvd) {
+      const el = document.createElement('i'); el.className = 'inc-dvd'; el.innerHTML = '<b>0</b>'; w.appendChild(el);
+      st.dvd = { u: 0, v: 0, n: 0, x: 0.5, y: 0.5, el };
+    }
+    const d = st.dvd, L = N - 1;
+    const u0 = Math.floor(d.u + 1e-6), v0 = Math.floor(d.v + 1e-6);
+    d.u += DVD_V[0] * dt / 1000 / L; d.v += DVD_V[1] * dt / 1000 / L;
+    if (Math.floor(d.u + 1e-6) > u0 && Math.floor(d.v + 1e-6) > v0) {   // both walls at once: a corner
+      d.n++;
+      const pay = gainOf(s, 0, true) * 3 * s.dvd * Math.min(d.n, 10);
+      S.pawns += pay; save(); d.el.firstChild.textContent = d.n;
+      const f = Math.round(d.u) % 2 ? N - 1 : 0, r = Math.round(d.v) % 2 ? N - 1 : 0;
+      pop(sqIdx(f, r), '+' + fmt(pay), 'lucky'); sfx('capture', 4); renderTree(); paint();
+    }
+    const tri = (z) => { const m = ((z % 2) + 2) % 2; return m <= 1 ? m : 2 - m; };
+    d.x = 0.5 + tri(d.u) * L; d.y = 0.5 + tri(d.v) * L;
+    d.el.style.left = (d.x / N * 100) + '%'; d.el.style.top = ((N - d.y) / N * 100) + '%';
+  }
+
+  /* ------------------------------------------------------------------ the Queen boss fight: survive 30s in an arena, her health bar is the timer */
+  const BOSS_MS = 30000, BOSS_CD = 120000;
+  const bossCost = () => 1 + S.bossWins;                                   // kings to challenge: 1, then 1 more after every win
+  const bossCd = () => Math.max(0, BOSS_CD - (Date.now() - (S.bossAt || 0)));   // 2 minutes between fights
+  const cellEl = (q) => $(`#inc-board .square[data-s="${q}"]`);
+  const setCls = (cells, cls, on) => cells.forEach((q) => { const c = cellEl(q); if (c) c.classList.toggle(cls, on); });
+  const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const place = (el, q) => { el.style.left = ((fi(q) + 0.5) / N * 100) + '%'; el.style.top = ((N - ri(q) - 0.5) / N * 100) + '%'; };
+  /** every square on the straight line through q in direction dx,dy, from one edge of the board to the other */
+  function lineCells(q, dx, dy) {
+    let f = fi(q), r = ri(q);
+    while (f - dx >= 0 && f - dx < N && r - dy >= 0 && r - dy < N) { f -= dx; r -= dy; }
+    const out = [];
+    while (f >= 0 && f < N && r >= 0 && r < N) { out.push(sqIdx(f, r)); f += dx; r += dy; }
+    return out;
+  }
+  /** a big pixel text that pops over the board for a moment */
+  function banner(t, cls) {
+    const w = $('.inc-boardwrap'); if (!w) return;
+    const e = document.createElement('div'); e.className = 'inc-banner ' + (cls || ''); e.textContent = t;
+    w.appendChild(e); setTimeout(() => e.remove(), 1700);
+  }
+  function bossUi(on) {
+    const w = $('.inc-boardwrap'), b = $('#inc-bossbar');
+    if (w) w.classList.toggle('inc-bossing', !!on);
+    if (b) b.classList.toggle('hidden', !on);
+    const ms = $('#inc-ms'); if (ms) ms.classList.toggle('hidden', !!on);
+    const q = $('#inc-bq'); if (q) q.setAttribute('style', pieceCss('queen'));
+    const bn = $('#inc-bn'); if (bn && st && st.boss) bn.textContent = 'QUEEN LV ' + (st.boss.L + 1);
+    if (on && st && st.boss) banner('QUEEN LV ' + (st.boss.L + 1), 'warn');
+    const h = $('#inc-hint'); if (h && on) h.textContent = 'Survive 30s! Stay off the red squares and lanes. Any hit and you lose.';
+  }
+  /** 1 to 3 shards (up to 5 with Shard Vein); Lucky Shards rolls twice and keeps the higher; Shard Boost adds 50% */
+  function rollShards(s) {
+    const roll = () => 1 + Math.floor(Math.random() * s.shardmax);
+    let n = roll();
+    if (s.shardluck) n = Math.max(n, roll());
+    return Math.ceil(n * s.shardx);
+  }
+  function bossStart() {
+    if (!st || st.boss) return;
+    const cost = bossCost();
+    if (bossCd() > 0) { sfx('deny'); toast('The Queen is resting'); return; }
+    if (S.kings < cost) { sfx('deny'); toast('Not enough kings'); return; }
+    if (!window.confirm(`Challenge the Queen for ${cost} king${cost > 1 ? 's' : ''}? Survive 30s. Any hit ends the fight and the king${cost > 1 ? 's are' : ' is'} spent. Win to get shards.`)) return;
+    S.kings -= cost; S.bossAt = Date.now(); save();
+    st.shots.forEach((h) => h.el.remove()); st.shots = [];
+    st.sweeps.forEach((h) => { if (h.lane) h.lane.remove(); h.el.remove(); }); st.sweeps = [];
+    st.boss = { L: S.bossWins, t0: st.T, nextAtk: st.T + 1800, nextB: st.T + 5000, nextR: st.T + 9000, hz: [], stash: { pawns: st.pawns, pending: st.pending } };
+    st.pawns = []; st.pending = [];
+    if (st.dvd && st.dvd.el) st.dvd.el.style.display = 'none';
+    st.cd = 0; st.ch = stats().moves;
+    bossUi(true); sfx('warn'); renderTree(); paint();
+  }
+  /** the fight is over: win = she is beaten (shards), otherwise you were hit. Puts the normal game back where it was */
+  function bossEnd(win) {
+    const b = st.boss;
+    if (!b) return true;
+    b.hz.forEach((h) => { setCls(h.cells, 'inc-hzw', false); setCls(h.cells, 'inc-hzp', false); setCls(h.cells, 'inc-hzh', false); if (h.el) h.el.remove(); });
+    st.shots.forEach((h) => h.el.remove()); st.shots = [];
+    st.sweeps.forEach((h) => { if (h.lane) h.lane.remove(); h.el.remove(); }); st.sweeps = [];
+    const d = st.T - b.t0;
+    st.pawns = b.stash.pawns; st.pending = b.stash.pending;
+    st.pending.forEach((q) => { q.at += d; q.start += d; });
+    st.pawns.forEach((p) => { if (p.next != null) p.next += d; if (p.exp) p.exp += d; });
+    st.nextInt += d;
+    st.boss = null;
+    st.walls = wallsFor(st.M, N); st.walls.delete(st.king);
+    if (st.dvd && st.dvd.el) st.dvd.el.style.display = '';
+    S.bossAt = Date.now();
+    if (win) { const n = rollShards(stats()); S.shards += n; S.bossWins++; sfx('prestige'); toast(`Queen defeated! +${n} shard${n > 1 ? 's' : ''}`); banner('QUEEN DEFEATED', 'win'); }
+    else { sfx('hurt'); hurtFx(); toast('The Queen got you!'); banner('YOU LOSE', 'lose'); }
+    save(); bossUi(false); renderTree(); paint();
+    return true;
+  }
+  function mkHz(kind, cells, o) {
+    st.boss.hz.push({ kind, cells, warn: o.warn, step: o.step || 0, hold: o.hold || 400, t: -(o.delay || 0), head: o.head, el: null, shown: false, on: false, last: -1 });
+  }
+  function endHz(h) {
+    setCls(h.cells, 'inc-hzw', false); setCls(h.cells, 'inc-hzp', false); setCls(h.cells, 'inc-hzh', false);
+    if (h.kind === 'pop') { h.cells.forEach((q) => st.walls.delete(q)); st.walls.delete(st.king); paint(); }
+    if (h.el) h.el.remove();
+    st.boss.hz.splice(st.boss.hz.indexOf(h), 1);
+  }
+  /** walls pop up on the warned squares for a few seconds; the king loses if one pops up on it */
+  function popOn(h) {
+    if (h.cells.includes(st.king)) { bossEnd(false); return true; }
+    h.cells.forEach((q) => { st.walls.add(q); const i = st.pawns.findIndex((p) => p.sq === q); if (i >= 0) st.pawns.splice(i, 1); });
+    sfx('boom'); paint();
+    return false;
+  }
+  /** warnings (red squares with an X), then the attack itself: lanes and rain move cell by cell, the rest flash for a moment. Touching a lit square ends the fight */
+  function hzTick(dt) {
+    const b = st.boss;
+    for (let i = b.hz.length - 1; i >= 0; i--) {
+      const h = b.hz[i];
+      h.t += dt;
+      if (h.t < 0) continue;
+      if (!h.shown) { h.shown = true; setCls(h.cells, h.kind === 'pop' ? 'inc-hzp' : 'inc-hzw', true); sfx('warn'); }
+      if (h.t < h.warn) continue;
+      if (!h.on) {
+        h.on = true; setCls(h.cells, 'inc-hzw', false); setCls(h.cells, 'inc-hzp', false); sfx('fire');
+        if (h.kind === 'pop' && popOn(h)) return true;
+        if (h.head) { h.el = document.createElement('i'); h.el.className = 'inc-shot inc-hzhead'; h.el.setAttribute('style', pieceCss(h.head)); const w = $('#inc-shots'); if (w) w.appendChild(h.el); }
+      }
+      const a = h.t - h.warn;
+      if (h.kind === 'pop') { if (a > h.hold) endHz(h); continue; }
+      let lit;
+      if (h.step) {
+        const idx = Math.floor(a / h.step);
+        if (idx >= h.cells.length) { endHz(h); continue; }
+        lit = [h.cells[idx]];
+        if (idx !== h.last) { if (h.last >= 0) setCls([h.cells[h.last]], 'inc-hzh', false); setCls(lit, 'inc-hzh', true); h.last = idx; if (h.el) place(h.el, lit[0]); }
+      } else {
+        if (a > h.hold) { endHz(h); continue; }
+        lit = h.cells;
+        if (h.last < 0) { h.last = 0; setCls(h.cells, 'inc-hzh', true); }
+      }
+      if (lit.includes(st.king)) { bossEnd(false); return true; }
+    }
+    return false;
+  }
+  /** what the Queen can do. She learns a new one every win */
+  const ATK = {
+    charge(L, W, kq) {   // she charges along the king's row or column (both from win 3)
+      const row = Math.random() < 0.5;
+      const make = (r, delay) => { const c = lineCells(kq, r ? 1 : 0, r ? 0 : 1); if (Math.random() < 0.5) c.reverse(); mkHz('q', c, { warn: W, step: Math.max(35, 60 - 3 * L), head: 'queen', delay }); };
+      make(row, 0); if (L >= 2) make(!row, 300);
+    },
+    diag(L, W, kq) {     // a beam along a diagonal (both diagonals from win 5)
+      const d = Math.random() < 0.5 ? 1 : -1;
+      mkHz('d', lineCells(kq, 1, d), { warn: W, hold: 350 }); if (L >= 4) mkHz('d', lineCells(kq, 1, -d), { warn: W, hold: 350, delay: 200 });
+    },
+    rain(L, W, kq) {     // pawns fall down some columns, one column after another
+      const n = 2 + Math.floor(L / 2), cols = shuffle(Array.from({ length: N }, (_, i) => i)).slice(0, n);
+      if (Math.random() < 0.7 && !cols.includes(fi(kq))) cols[0] = fi(kq);
+      cols.forEach((f, i) => { const c = []; for (let r = N - 1; r >= 0; r--) c.push(sqIdx(f, r)); mkHz('r', c, { warn: W, step: 80, head: 'pawn', delay: i * 180 }); });
+    },
+    red(L, W, kq) {      // random squares turn red and strike
+      const free = []; for (let q = 0; q < N * N; q++) if (!st.walls.has(q)) free.push(q);
+      const cells = shuffle(free).slice(0, 4 + L);
+      if (Math.random() < 0.5 && !cells.includes(kq)) cells[0] = kq;
+      mkHz('s', cells, { warn: W + 250, hold: 450 });
+    },
+    pop(L, W) {          // walls pop up (a gap always stays, so you can always get around)
+      const free = []; for (let q = 0; q < N * N; q++) if (!st.walls.has(q)) free.push(q);
+      const W2 = new Set(st.walls), out = [], n = 2 + Math.floor(L / 2);
+      shuffle(free).forEach((q) => { if (out.length >= n) return; W2.add(q); if (groups(W2, N).c <= 1) out.push(q); else W2.delete(q); });
+      if (out.length) mkHz('pop', out, { warn: W, hold: 5000 });
+    },
+    half(L, W) {         // half the arena is swept
+      const side = Math.floor(Math.random() * 4), h = Math.floor(N / 2), cells = [];
+      for (let q = 0; q < N * N; q++) {
+        const f = fi(q), r = ri(q);
+        if (side === 0 ? f < h : side === 1 ? f >= N - h : side === 2 ? r < h : r >= N - h) cells.push(q);
+      }
+      mkHz('h', cells, { warn: W + 600, hold: 500 });
+    },
+  };
+  function bossAttack(b) {
+    const L = b.L, W = Math.max(500, 1100 - 60 * L);
+    const kinds = ['charge'];
+    if (L >= 1) kinds.push('diag'); if (L >= 2) kinds.push('rain'); if (L >= 3) kinds.push('red'); if (L >= 4) kinds.push('pop'); if (L >= 5) kinds.push('half');
+    const pool = kinds.concat(kinds.slice(-2));   // her newest attacks come up more often
+    for (let j = 0; j < (L >= 6 ? 2 : 1); j++) ATK[pool[Math.floor(Math.random() * pool.length)]](L, W, st.king);
+  }
+  /** she calls a bishop (and from win 2 a rook) onto the board; they go away after 12s */
+  function summon(rook) {
+    const free = [];
+    for (let q = 0; q < N * N; q++) if (!st.walls.has(q) && q !== st.king && !st.pawns.some((p) => p.sq === q) && Math.max(Math.abs(fi(q) - fi(st.king)), Math.abs(ri(q) - ri(st.king))) >= 2) free.push(q);
+    if (!free.length) return;
+    const sq = free[Math.floor(Math.random() * free.length)];
+    st.pawns.push(rook ? { sq, rk: true, sum: true, next: st.T + 1800, exp: st.T + 12000 } : { sq, sh: true, sum: true, next: st.T + 1500, exp: st.T + 12000 });
+    sfx('spawnShooter'); paint();
+  }
+  function bossTick(dt) {
+    const b = st.boss, el = st.T - b.t0, L = b.L;
+    const f = $('#inc-bossfill'), t = $('#inc-bosst');
+    if (f) f.style.width = Math.max(0, (1 - el / BOSS_MS) * 100) + '%';
+    if (t) t.textContent = Math.max(0, Math.ceil((BOSS_MS - el) / 1000)) + 's';
+    if (el >= BOSS_MS) { bossEnd(true); return; }
+    if (hzTick(dt)) return;
+    if (st.T >= b.nextAtk) { bossAttack(b); b.nextAtk = st.T + Math.max(1100, 2600 - 140 * L); }
+    if (st.T >= b.nextB) { summon(false); b.nextB = st.T + Math.max(5000, 9000 - 400 * L); }
+    if (L >= 1 && st.T >= b.nextR) { summon(true); b.nextR = st.T + Math.max(8000, 13000 - 500 * L); }
   }
 
   /** draws the board pieces, the cooldown bar and the numbers */
@@ -835,17 +1179,17 @@
     bd.querySelectorAll('.square').forEach((c) => {
       const q = +c.dataset.s;
       const isK = q === st.king, p = st.pawns.find((x) => x.sq === q);
-      const want = isK ? 'king' : p ? (p.rk ? 'rook' : p.sh ? 'shooter' : p.sc ? 'scared' : 'pawn') : '';
+      const want = isK ? 'king' : p ? (p.kn ? (p.ph === 'dizzy' ? 'knightd' : 'knight') : p.rk ? 'rook' : p.sh ? 'shooter' : p.tr ? (p.arm ? 'trapa' : 'trap') : p.sc ? 'scared' : 'pawn') : '';
       let pc = c.querySelector('.inc-pc');
       if (pc && pc.dataset.k !== want) { pc.remove(); pc = null; }
       if (want && !pc) {
-        pc = document.createElement('i'); pc.className = 'inc-pc ' + (want === 'king' ? 'inc-king' : 'inc-ep' + (want === 'shooter' ? ' inc-sh' : want === 'rook' ? ' inc-rk' : want === 'scared' ? ' inc-sc' : '')); pc.dataset.k = want;
-        pc.setAttribute('style', pieceCss(want === 'shooter' ? 'bishop' : want));
+        pc = document.createElement('i'); pc.className = 'inc-pc ' + (want === 'king' ? 'inc-king' : 'inc-ep' + (want === 'shooter' ? ' inc-sh' : want === 'rook' ? ' inc-rk' : want === 'scared' ? ' inc-sc' : want === 'knight' ? ' inc-kn' : want === 'knightd' ? ' inc-kn inc-dz' : want === 'trap' ? ' inc-tr' : want === 'trapa' ? ' inc-tr inc-arm' : '')); pc.dataset.k = want;
+        pc.setAttribute('style', pieceCss(want === 'shooter' ? 'bishop' : want === 'knight' || want === 'knightd' ? 'knight' : want === 'trap' || want === 'trapa' ? 'pawn' : want));
         if (want === 'king') pc.innerHTML = '<u class="inc-fill"></u><em class="inc-t"></em>';
         c.appendChild(pc);
       }
       c.classList.toggle('inc-wall', st.walls.has(q));
-      c.classList.toggle('inc-go', st.cd <= 0 && reaches(st.king, q, s));
+      c.classList.toggle('inc-go', st.cd <= 0 && reaches(st.king, q, s) && !(p && p.kn && p.ph !== 'dizzy'));
       // the square the next pawn will appear on shows a fill that grows from the middle
       const waiting = st.pending.some((x) => x.sq === q);
       let sp = c.querySelector('.inc-sp');
@@ -864,6 +1208,11 @@
     st.pending.forEach((x) => {
       const e = $(`#inc-board .inc-sp[data-s="${x.sq}"]`);
       if (e) { const p = Math.max(0.08, Math.min(1, (st.T - x.start) / Math.max(1, x.at - x.start))) * 100; e.style.width = p + '%'; e.style.height = p + '%'; }
+    });
+    st.pawns.forEach((p) => {   // pawns blink for the last 3 seconds before they fade away
+      if (!p.exp) return;
+      const e = $(`#inc-board .square[data-s="${p.sq}"] .inc-ep`);
+      if (e) e.style.opacity = p.exp - st.T < 3000 ? (Math.floor(st.T / 150) % 2 ? 0.4 : 1) : '';
     });
     const k = $('.inc-king');
     if (!k) return;
@@ -891,12 +1240,31 @@
         }
       }
       let changed = false;
-      for (let i = st.pending.length - 1; i >= 0; i--) {
-        if (st.pending[i].at <= st.T) { const q = st.pending.splice(i, 1)[0]; spawnAt(q.sq, q.rk); changed = true; }
+      const s0 = stats();
+      if (st.boss) bossTick(dt);
+      else {
+        for (let i = st.pending.length - 1; i >= 0; i--) {
+          if (st.pending[i].at <= st.T) { const q = st.pending.splice(i, 1)[0]; spawnAt(q.sq, q.rk, q.kn); changed = true; }
+        }
+        if (s0.interest && st.T >= st.nextInt) {   // Pawn Interest: 1% of your pawns every 10s (at most 30 captures worth)
+          st.nextInt += 10000;
+          const pay = Math.min(Math.ceil(S.pawns * 0.01), gainOf(s0, 0, true) * 30);
+          if (pay > 0) { S.pawns += pay; save(); pop(st.king, '+' + fmt(pay), 'lucky'); renderTree(); changed = true; }
+        }
+        if (trapTick(s0)) changed = true;
+        st.pawns.slice().forEach((p) => { if (p.kn && knightTick(p, s0)) changed = true; });
+        dvdTick(dt, s0);
       }
-      st.pawns.forEach((p) => { if (p.sh && st.T >= p.next) { p.next += 5000; fire(p, stats()); } });
+      {
+        // pawns and bishops fade after 20s (the Queen's helpers after 12s); the Rook and the Knight spawned normally stay
+        for (let i = st.pawns.length - 1; i >= 0; i--) {
+          const p = st.pawns[i];
+          if (p.exp && st.T >= p.exp) { st.pawns.splice(i, 1); changed = true; if (!st.boss && !p.sum) queue(s0.delay); }
+        }
+      }
+      st.pawns.forEach((p) => { if (p.sh && st.T >= p.next) { p.next += shotGap(s0); fire(p, s0); } });
       st.pawns.forEach((p) => { if (p.sc && st.T >= p.next) { p.next += 4000; if (flee(p)) changed = true; } });
-      st.pawns.forEach((p) => { if (p.rk && st.T >= p.next) { p.next += 2500; sweep(stats()); } });
+      st.pawns.forEach((p) => { if (p.rk && st.T >= p.next) { p.next += rookGap(s0); sweep(s0); } });
       if (st.shots.length) moveShots(dt);
       if (st.sweeps.length) moveSweeps(dt);
       if (changed) paint(); else bar();
@@ -905,7 +1273,10 @@
   }
 
   let lastAfford = '';
-  setInterval(() => { const a = NODES.map((x) => (canBuy(x) ? 1 : 0)).join(''); if (a !== lastAfford) { lastAfford = a; if (built && $('#incremental.active')) renderTree(); } }, 400);
+  setInterval(() => {
+    const a = NODES.map((x) => (canBuy(x) ? 1 : 0)).join('') + (sel === 'boss' ? Math.ceil(bossCd() / 1000) + (st && st.boss ? 'f' : '') : '');
+    if (a !== lastAfford) { lastAfford = a; if (built && $('#incremental.active')) renderTree(); }
+  }, 400);
 
   function open() {
     build();
