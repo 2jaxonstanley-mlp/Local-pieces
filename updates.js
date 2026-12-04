@@ -10,10 +10,38 @@
   const LP = (window.LP = window.LP || {});
   LP.UPDATES = {
     log: [
+    { id: 'u59', date: '2026-12-05', title: 'Floors of Fate: shadows', items: [
+      "new look: shadows! Coins, Mr, the Host and the wheel stand now sit on the floor with a shadow, the wheel and everything hanging on the lobby wall (poster, clock, plaque, lamp, doorway) cast one too, and the Wheel of Fate stage shades the room below it. They're flat shapes on purpose, so it still looks like the real thing",
+    ] },
+    { id: 'u58', date: '2026-12-04', title: 'Floors of Fate: Wheel of Fate, jumping and new items', items: [
+      "new: Floors of Fate has a second floor, the Wheel of Fate! A wood room made of 6x6 big tiles with a stage you can't reach, the Host and a spinning wheel. The floors come in random order now, and the elevator is locked behind a glowing red door while you're in here",
+      "new: the wheel picks Death (a third of the slices), Coins, Fun, Reroll or Special. Death: the hole in the middle of random tiles glows red, then flames burst out (50 damage), 8 to 10 waves that get faster each time. Coins: a coin shower, no hazards. Fun: glowing Red Teddies bounce around and chip 5 HP. Reroll: spins again. Special: tiles shake and fall into the pit, and falling in is instant death",
+      "new: jumping! Space on a keyboard or the Jump button on a phone. A jump lasts 0.4s. Jump over an edge and land back on the floor and you won't fall. You also get 0.1s of coyote time after walking off an edge, and a jump pressed just before you land is remembered",
+      "new: CheezBurger (5 coins), heals 5 health. Magic Mirror (25 coins): you become the mirror, you take 50% more damage, you're white and 80% see-through, you move 5% quicker and jump 20% higher and longer. You can buy more than one of each. Equip it, then tap the floor to use it, and it's used up",
+      "new look: all the wooden floors use the new wood tile, the Wheel of Fate floor is built from them (each big tile is 4 small ones, hole still in the middle) and the lobby elevator has the metal floor with the Floors of Fate logo in the middle. The fire is a bunch of rising circles now, the wheel and pointer are your drawings, the warnings and the stage are flatter, the coin glow is gone, the wheel result is a small notice, and the Red Teddy is now the sad red ball",
+      "the shop now lists items cheapest first. Walking now has a 0.15s cooldown. Coins spin everywhere you see them, Mr's nice answer now drops coins on the plate for you to find, and picking up a coin pops a few little circles. The elevator menu smiley faces are centred now",
+    ] },
+    { id: 'u57', date: '2026-12-04', title: 'Floors of Fate: the elevator works, Floor 1 and a new epic set', items: [
+      "new: Floors of Fate (WIP) now has a round! Walk into the elevator and the doors close, then the elevator buttons pop up. Hit Start floor to go up. Close opens the doors again and Return to Lobby only works when you're not in the middle of a floor",
+      "new: Floor 1 is a grey plate floating in a black void with stars. Mr is waiting at the end of the path and there are 5 coins around the plate, +2 each, with a little pop up on the left when you grab one. Talk to Mr and pick wisely: one answer gets you coins, the other makes him angry, flashbangs you and takes 15 HP. Poking him with the Pointer costs you 5 HP. Walk off the edge and you fall",
+      "new: each floor lasts 50 seconds. HP doesn't come back by itself above 50, but under 50 you regen 1 HP a second up to 50. At 0 HP you get the death screen and Res Pawn sends you back to the lobby",
+      "new: a Clock in the Floors shop (300 coins). Your piece holds it and a countdown shows at the top of the screen while you're on a floor",
+      "new: the elevator menu has a smiley button (new face and colour every time), Floor Selector (WIP, random floor is next) and a locked Event Selector",
+      "new: Fate Crew, a new epic piece set. White only, so Black uses the same pictures",
+      "the Lobby poster is now the new Floor Infinity, Going Up poster",
+    ] },
+    { id: 'u56', date: '2026-12-03', title: 'Hex King, Floors of Fate and a Featured section', items: [
+      "new: Hex King! A new custom army where White is just a Hex King against Black's whole army. He moves up to 2 squares in any straight or diagonal line and jumps over pieces. Hit the Queen Leap button on the left for a queen move that jumps too, then wait 3 of your turns. Every 3 captures he summons a Knight, Bishop, Rook and finally a Queen next to him (4 max). You play it against Stockfish",
+      "new: Floors of Fate (WIP) is a brand new Not so chess mode, a bit like Regretevator. For now all there is is the Lobby: a 15x15 room with a red carpet and an elevator that doesn't do anything yet. The wall has an up arrow, a clock that shows your real time, a floor number and a notice. The idea is Level infinity going up. You see 9x9 at a time and can't walk off the edge. Every time you open it you pick which piece to be (it only changes how you look, you always walk like a king) and you use the skin you have equipped",
+      "new: Floors of Fate has a shop (cart button) where you can buy the Pointer, a hotbar you can use with the 1-5 keys, a bag, settings and a health bar. Equip the Pointer, a stick with a hand on the end, and tap the floor to aim it. You start with 0 coins and your health is 100 HP. VIP is still on the way",
+      "new: there's a Featured section on the main menu under Game History with Chess Incremental and Floors of Fate",
+      "Chess Incremental: Trapped Pawns now unlock by themselves at milestone 1, so the exploding pawn upgrade is gone. The Shard tree is split into a Buff path and a Queen path, and the boss fight got a new look to match the rest of the game",
+      "new: the mod menu has an Incremental section where you can add pawns, kings or shards, and a Floors of Fate section where you can add coins",
+    ] },
     { id: 'u55', date: '2026-12-01', title: 'Chess Incremental: the Queen, shards and a Knight', items: [
       "new: the Queen boss! Buy Queen's Summons on the king path (8 kings, after Knight Leap) and you can challenge her at the bottom of the new Shard tree. Survive 30 seconds, her health bar is the timer. One hit and you lose",
       "new: win and you get 1 to 3 shards, and she gets tougher with new tricks each time: diagonal beams, pawn rain, red squares, popping walls and half-board sweeps. She costs 1 more king every win and has a 2 minute cooldown",
-      "new: the Shard tree grows to the right of the main tree and works the same way, you just pay in shards. Shard Boost, Lucky Shards, Shard Vein, Hunters, Trapped Pawns, the DVD Square and unlocks for new pawn and king upgrades",
+      "new: the Shard tree grows to the right of the main tree and works the same way, you just pay in shards. a Buff path (Shard Boost, Lucky Shards, Shard Vein, Hunters, the DVD Square and unlocks for new pawn and king upgrades) and a Queen path (Steady Hands, Short Fight, Royal Shield, Fair Price, Queen's Ransom)",
       "new: the Knight enemy shows up at milestone 6. You can't capture it until it's dizzy: it jumps 3 times toward your king, then passes out for 8 seconds. It never fades",
       "new: Pawn Interest and Kingmaker (a more forgiving king formula) on the pawn path, Hunter's Rhythm (one fewer move, captures give a free move) and Long Reach (3 steps, board grows +3 per level, max 2) on the king path. You unlock them with shards",
       "Pawns and bishops now fade after 20 seconds, and bishops and rooks get stronger with every milestone",
