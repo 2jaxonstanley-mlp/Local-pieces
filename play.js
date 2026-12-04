@@ -69,7 +69,23 @@
     });
   }
   /** A Custom gamemode: settings (if it has any) first, then the game starts. */
+  /** Hex King: its rules, then straight into a game against Stockfish. */
+  function openHex() {
+    LP.openSheet(`<h2>Hex King<span class="sub">One jumping king against a whole army. You play White against Stockfish.</span></h2>
+      <div class="hex-rules">
+        <div class="hr"><i>\u2654</i><p><b>One king, a whole army against it</b>The Hex King replaces your king and nothing else. Black has all 16 pieces. If the Hex King is checkmated, you lose.</p></div>
+        <div class="hr"><i>\u2B21</i><p><b>Jumping moves</b>Up to 2 squares in any straight or diagonal direction, over anything.</p></div>
+        <div class="hr"><i>\u265B</i><p><b>Queen Leap</b>Press the button on the left, then move like a queen for one turn. Then it rests for 3 of your turns.</p></div>
+        <div class="hr"><i>\u265E</i><p><b>Hex Summon</b>Every 3 captures by the Hex King summons an ally beside him: Knight (3), Bishop (6), Rook (9), Queen (12). Allies jump too.</p></div>
+        <p class="hex-note">Stockfish sees the Hex King as an ordinary king, so it will not see your jumps coming.</p>
+      </div>
+      <div class="stack"><button class="btn big primary" id="hex-go">Play vs Stockfish</button><button class="btn" id="hex-x">Cancel</button></div>`, true);
+    const go = document.getElementById('hex-go'), x = document.getElementById('hex-x');
+    if (go) go.onclick = () => LP.customPlay('bot', 'hex', null);
+    if (x) x.onclick = () => LP.closeSheet();
+  }
   function openVariant(vm) {
+    if (vm === 'hex') { openHex(); return; }
     const v = window.Chess.VARIANTS.find((x) => x[0] === vm);
     const again = () => openVariant(vm);
     const asParams = (go) => LP.variantParams(vm, go, again);
@@ -82,7 +98,8 @@
   }
 
   /* ---------------------------------------------------------------- wire the cards */
-  const ACCENT = { c960: '#e28fd6', '3check': '#f0a35e', koth: '#6fcf97', atomic: '#ef6a5a', horde: '#c9b458', racing: '#5ab0ff', fen: '#a8b0c0' };
+  const ACCENT = { c960: '#e28fd6', '3check': '#f0a35e', koth: '#6fcf97', atomic: '#ef6a5a', horde: '#c9b458', racing: '#5ab0ff', fen: '#a8b0c0', hex: '#b36bff' };
+  const HEX_IC = '<svg class="mi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 2.5l8 4.5v10l-8 4.5-8-4.5V7z"/><path d="M12 7v3m-2-1.5h4M9.5 16h5l.7-4h-6.4z"/></svg>';
   function cards() {
     const old = $('.mode[data-mode="custom"]');
     if (old && !old.dataset.split && window.Chess && window.Chess.VARIANTS) {
@@ -92,7 +109,7 @@
         const b = document.createElement('button');
         b.className = 'mode'; b.type = 'button'; b.dataset.mode = 'v-' + v[0]; b.dataset.vm = v[0];
         b.style.setProperty('--accent', ACCENT[v[0]] || '#e28fd6');
-        b.innerHTML = `<span class="mode-ic" aria-hidden="true">${ic ? ic.innerHTML : ''}</span><span class="mode-text"><span class="mode-name">${esc(v[1])}</span><span class="mode-desc">${esc(v[2])}</span></span><span class="mode-go" aria-hidden="true">&rsaquo;</span>`;
+        b.innerHTML = `<span class="mode-ic" aria-hidden="true">${v[0] === 'hex' ? HEX_IC : ic ? ic.innerHTML : ''}</span><span class="mode-text"><span class="mode-name">${esc(v[1])}</span><span class="mode-desc">${esc(v[2])}</span></span><span class="mode-go" aria-hidden="true">&rsaquo;</span>`;
         old.parentNode.insertBefore(b, old);
       });
       old.style.display = 'none';   // kept (hidden) because Continue Playing and History borrow its icon
@@ -105,10 +122,10 @@
   let open = {};
   try { open = JSON.parse(localStorage.getItem(GKEY)) || {}; } catch (e) { open = {}; }
   const GROUPS = [
-    { id: 'rules', name: 'Chess rules', sub: 'Chess960, 3-Check, Atomic and more', pick: (b) => !!b.dataset.vm },
+    { id: 'rules', name: 'Chess rules', sub: 'Chess960, 3-Check, Atomic and more', pick: (b) => !!b.dataset.vm && b.dataset.vm !== 'hex' },
     { id: 'special', name: 'Special modes', sub: 'Secret Queen, Snail, Gamblite, Guess Who, Royale', pick: (b) => ['secret', 'snail', 'gamble', 'guess', 'royale'].includes(b.dataset.mode) },
-    { id: 'notchess', name: 'Not so chess', sub: 'Air Hockey and Chess Incremental', pick: (b) => ['hockey', 'incremental'].includes(b.dataset.mode) },
-    { id: 'armies', name: 'Custom armies', sub: 'Your own pieces against a bot', pick: () => false, empty: 'No armies yet. This is where playing with your own custom pieces against a bot will go.' },
+    { id: 'notchess', name: 'Not so chess', sub: 'Air Hockey, Chess Incremental and Floors of Fate', pick: (b) => ['hockey', 'incremental', 'floors'].includes(b.dataset.mode) },
+    { id: 'armies', name: 'Custom armies', sub: 'Hex King and more armies against a bot', pick: (b) => b.dataset.vm === 'hex' },
   ];
   function groups() {
     const pane = $('.m2-pane[data-pane="variants"]');
@@ -141,6 +158,7 @@
     const m = b.dataset.mode;
     if (CHESS[m]) { e.stopPropagation(); e.preventDefault(); if (LP.guard) LP.guard(() => openChess(m)); else openChess(m); }
     else if (m === 'incremental') { e.stopPropagation(); e.preventDefault(); if (LP.guard) LP.guard(() => LP.incremental.open()); else LP.incremental.open(); }
+    else if (m === 'floors') { e.stopPropagation(); e.preventDefault(); LP.floors.open(); }
     else if (m === 'hockey') { e.stopPropagation(); e.preventDefault(); openHockey(); }
     else if (b.dataset.vm) { e.stopPropagation(); e.preventDefault(); openVariant(b.dataset.vm); }
     else if (m === 'custom') { e.stopPropagation(); e.preventDefault(); }

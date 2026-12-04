@@ -537,7 +537,7 @@
   function customModes() {
     LP.openSheet(`<h2>Create a game<span class="sub">Pick a gamemode.</span></h2>
       <div class="stack">
-        ${Chess.VARIANTS.map((v, i) => `<button class="btn big" data-v="${i}"><b>${esc(v[1])}</b><small>${esc(v[2])}</small></button>`).join('')}
+        ${Chess.VARIANTS.map((v, i) => v[0] === 'hex' ? '' : `<button class="btn big" data-v="${i}"><b>${esc(v[1])}</b><small>${esc(v[2])}</small></button>`).join('')}
         <div class="row"><button class="btn" id="m-b">Back</button><button class="btn" id="m-x">Cancel</button></div>
       </div>`, true);
     document.querySelectorAll('[data-v]').forEach((b) => { b.onclick = () => customParams(Chess.VARIANTS[+b.dataset.v][0]); });

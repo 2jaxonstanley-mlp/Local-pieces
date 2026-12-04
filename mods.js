@@ -32,7 +32,7 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const defHk = () => ({ spd: [1, 1], any: false, slow: 1, slowPick: 0.5, norm: true, puckT: 0, plTraj: false, pk: 1, slide: 1, psize: 1, gw: 3, xp: 0, sz: [1, 1], gh: [false, false], tm: [false, false], inst: false });
   const defCl = () => ({ timed: false, color: 'w', piece: 0 });
-  let st = { unlocked: false, pos: { x: 0.92, y: 0.34 }, hk: defHk(), cl: defCl(), open: { hockey: true, classic: true } };
+  let st = { unlocked: false, pos: { x: 0.92, y: 0.34 }, hk: defHk(), cl: defCl(), open: { hockey: true, classic: true, inc: true }, inc: { amt: 1000 } };
   let tool = '';                                   // '', 'move' or 'paint' (Classic tools; never saved)
   const subs = [];
   const hooks = {};
@@ -73,7 +73,8 @@
       st.hk = clean(v.hk);
       st.cl = cleanCl(v.cl);
       if (v.pos && isFinite(v.pos.x) && isFinite(v.pos.y)) st.pos = { x: clamp(v.pos.x, 0, 1), y: clamp(v.pos.y, 0, 1) };
-      if (v.open && typeof v.open === 'object') st.open = Object.assign({ hockey: true, classic: true }, v.open);
+      if (v.open && typeof v.open === 'object') st.open = Object.assign({ hockey: true, classic: true, inc: true }, v.open);
+      if (v.inc && isFinite(v.inc.amt) && v.inc.amt >= 1) st.inc = { amt: v.inc.amt };
     }
   } catch (e) { /* defaults */ }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* best effort */ } };
@@ -81,6 +82,7 @@
   const LOCKED = defHk();
   const LOCKED_CL = Object.assign(defCl(), { tool: '' });
 
+  const AMTS = [[1, '1'], [10, '10'], [100, '100'], [1000, '1K'], [100000, '100K'], [1e6, '1M'], [1e9, '1B'], [1e12, '1T'], [1e15, '1Qa'], [1e21, '1Sx'], [1e30, '1No']];
   const xs = (v) => (Math.round(v * 10) / 10) + '×';
   const pct = (v) => Math.round(v * 100) + '%';
 
@@ -206,6 +208,17 @@
             <button type="button" class="mm-link" id="mm-rc">Reset Classic mods</button>
           </div>
         </details>
+        <details class="mm-cat" id="mm-inc"${st.open.inc ? ' open' : ''}>
+          <summary>Incremental</summary>
+          <div class="mm-subs">
+            <div class="mm-in mm-flat">
+              ${pick('Amount', 'mm-ia', AMTS, st.inc.amt)}
+              <div class="mm-two"><button type="button" class="mm-act" id="mm-ip">+ Pawns</button><button type="button" class="mm-act" id="mm-ik">+ Kings</button></div>
+              <button type="button" class="mm-act" id="mm-is">+ Shards</button>
+              <small class="mm-note" id="mm-in-n"></small>
+            </div>
+          </div>
+        </details>
         <button type="button" class="mm-link off" id="mm-off">Turn mod menu off</button>
       </div>`;
     const $ = (q) => panel.querySelector(q);
@@ -242,6 +255,13 @@
     bind('mm-pc', (e) => { st.cl.color = e.value === 'b' ? 'b' : 'w'; });
     bind('mm-pp', (e) => { st.cl.piece = Math.round(clamp(+e.value, 0, 6)); });
     $('#mm-cls').addEventListener('toggle', () => { st.open.classic = $('#mm-cls').open; save(); placePanel(); });
+    $('#mm-inc').addEventListener('toggle', () => { st.open.inc = $('#mm-inc').open; save(); placePanel(); });
+    bind('mm-ia', (e) => { st.inc.amt = +e.value || 1; });
+    const give = (kind) => () => {
+      const k = LP.incremental, n = $('#mm-in-n');
+      if (k && k.give) { k.give(kind, st.inc.amt); n.textContent = 'Gave ' + AMTS.find((a) => +a[0] === st.inc.amt)[1] + ' ' + kind + '.'; } else n.textContent = 'Open Chess Incremental first.';
+    };
+    $('#mm-ip').onclick = give('pawns'); $('#mm-ik').onclick = give('kings'); $('#mm-is').onclick = give('shards');
     $('#mm-hint').onclick = () => { const k = hooks.classic; if (k && k.hint) { close(); k.hint(); } };
     $('#mm-mv').onclick = () => setTool(tool === 'move' ? '' : 'move');
     $('#mm-pt').onclick = () => setTool(tool === 'paint' ? '' : 'paint');

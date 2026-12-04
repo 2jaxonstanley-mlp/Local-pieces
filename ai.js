@@ -59,6 +59,7 @@
       h ^= ZSNW[g.snW & 127] ^ ZSNB[g.snB & 127] ^ ZSNP[ph]; k ^= ZSNW2[g.snW & 127] ^ ZSNB2[g.snB & 127] ^ ZSNP2[ph];
     }
     if (g.mode === 'royale') { const a = g.el[WHITE], b = g.el[BLACK]; h ^= ZELW[a] ^ ZELB[b]; k ^= ZELW2[a] ^ ZELB2[b]; }
+    if (g.mode === 'hex') { h ^= ZELW[g.leapCd & 7] ^ ZELB[g.hexSum & 7]; k ^= ZELW2[g.leapCd & 7] ^ ZELB2[g.hexSum & 7]; }   // Hex King: Queen Leap cooldown and allies summoned
     if (g.ep >= 0) { h ^= ZEP[g.ep]; k ^= ZEP2[g.ep]; }
     hash2 = k | 0;
     return h | 0;
@@ -756,6 +757,7 @@
     }
     if (g.mode === 'snail') k += 's' + g.snW + ',' + g.snB + ',' + ((g.fullmove - 1) % 3);   // the snails are part of the position
     if (g.mode === 'royale') k += 'e' + g.el[WHITE] + ',' + g.el[BLACK];
+    if (g.mode === 'hex') k += 'h' + g.hexCap + ',' + g.hexSum + ',' + g.leapCd;
     if (g.mode === '3check') k += 'c' + g.chk[WHITE] + g.chk[BLACK];
     return k + g.turn + g.castling + g.ep;
   }
@@ -769,6 +771,7 @@
     c.el = { [WHITE]: g.el[WHITE], [BLACK]: g.el[BLACK] };
     if (g.mode === 'royale') c.spawnCap = 4;
     c.noKingCap = !!g.noKingCap;
+    c.hexCap = g.hexCap; c.hexSum = g.hexSum; c.leapCd = g.leapCd;
     c.board.set(g.board);
     c.turn = g.turn;
     c.castling = g.castling;

@@ -138,6 +138,20 @@
     return h;
   }
 
+  /* Featured game modes (under Game History); built once */
+  function featHtml() {
+    const f = $('#m2-feat');
+    if (!f || f.dataset.on) return;
+    f.dataset.on = '1';
+    f.innerHTML = `<div class="m2-sh"><h3>Featured</h3></div><div class="m2-cards m2-feat">
+      <button type="button" class="m2-cc m2-fc" data-f="incremental" style="--accent:#f5b82e"><span class="m2-fi" aria-hidden="true">&#9818;</span><span class="m2-ci"><b>Chess Incremental</b><small>One king, pawns that never move, and an upgrade tree.</small></span></button>
+      <button type="button" class="m2-cc m2-fc" data-f="floors" style="--accent:#8fd3ff"><span class="m2-fi" aria-hidden="true">&#9638;</span><span class="m2-ci"><b>Floors of Fate <em class="m2-wip">WIP</em></b><small>Walk a 15x15 floor. Work in progress.</small></span></button></div>`;
+    $$('.m2-fc', f).forEach((b) => b.addEventListener('click', () => {
+      const go = () => (b.dataset.f === 'floors' ? LP.floors.open() : LP.incremental.open());
+      if (b.dataset.f === 'incremental' && LP.guard) LP.guard(go); else go();
+    }));
+  }
+
   let sig = '';
   function renderHome(force) {
     const c = $('#m2-cont'), hh = $('#m2-hist');
@@ -149,6 +163,7 @@
     sig = s;
     c.innerHTML = contHtml();
     hh.innerHTML = histHtml();
+    featHtml();
     $$('.m2-cc', c).forEach((b) => b.addEventListener('click', () => { const x = LP.session.find(b.dataset.id); if (x) LP.saves.resume(x); }));
     const mg = $('#m2-manage'); if (mg) mg.addEventListener('click', () => LP.saves.open());
     $$('.m2-hr', hh).forEach((b) => b.addEventListener('click', () => { if (LP.history) LP.history.watch(b.dataset.id); }));

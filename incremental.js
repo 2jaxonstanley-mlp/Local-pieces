@@ -17,8 +17,8 @@
   const $ = (s, r) => (r || document).querySelector(s);
   const KEY = 'localPieces.incremental';
   const VER = 3;
-  const BASE = { value: 1, add: 0, mul: 1, cap: 1, delay: 4000, cd: 3000, cdx: 1, ch: 0, reach: 1, ortho: 0, shoot: 0, capx: 1, size: 8, rook: 0, scared: 0, knight: 0, grow: 0, freecap: 0, kmult: 1.43, trap: 0, dvd: 0, passive: 0, aggr: 0, interest: 0, shardx: 1, shardluck: 0, shardmax: 3 };
-  const AGG = { delay: 'min', cd: 'min', add: 'sum', ch: 'sum', grow: 'sum', mul: 'mul', cdx: 'mul', capx: 'mul', shardx: 'mul' };   // anything else: the highest value wins
+  const BASE = { value: 1, add: 0, mul: 1, cap: 1, delay: 4000, cd: 3000, cdx: 1, ch: 0, reach: 1, ortho: 0, shoot: 0, capx: 1, size: 8, rook: 0, scared: 0, knight: 0, grow: 0, freecap: 0, kmult: 1.43, trap: 0, dvd: 0, passive: 0, aggr: 0, interest: 0, shardx: 1, shardluck: 0, shardmax: 3, warnx: 1, bosscut: 0, shield: 0, bosscheap: 0, shardadd: 0 };
+  const AGG = { delay: 'min', cd: 'min', add: 'sum', ch: 'sum', grow: 'sum', mul: 'mul', cdx: 'mul', capx: 'mul', shardx: 'mul', warnx: 'mul', bosscut: 'sum', bosscheap: 'sum', shardadd: 'sum' };   // anything else: the highest value wins
   const PRESTIGE_AT = 100;   // pawns needed to prestige
 
   /* ------------------------------------------------------------------ the upgrade tree
@@ -62,18 +62,23 @@
     { id: 'pi', n: 'Pawn Interest', d: 'Every 10s you earn 1% of your pawns', more: 'Every 10s you earn 1% of the pawns you have (at most 30 captures worth). Unlocked with shards', cost: 800, unlock: 'upi', need: ['p1'], at: [3, 0], from: ['g2'], fx: { interest: 1 } },
     { id: 'km', n: 'Kingmaker', d: 'Prestige pays more kings: the 1.43 in the formula goes up', more: 'Kings = floor(log10(pawns / 10) x number). The number starts at 1.43: level 1 makes it 1.7, level 2 makes it 2. Unlocked with shards', cost: [2000, 30000], max: 2, levels: [{ kmult: 1.7 }, { kmult: 2 }], unlock: 'ukm', need: ['p1'], at: [2, 1], from: ['g2'] },
     // the Shard tree (right of the main tree, opened by Queen's Summons). Paid in shards, kept on prestige
-    { id: 'boss', n: 'Challenge Boss', d: 'Fight the Queen: survive 30s', cost: 0, cur: 'shard', path: 'sd', pres: true, noline: true, at: [6, 0], from: ['qs'] },
-    { id: 'sa', n: 'Shard Boost', d: 'Shards from the Queen +50%', cost: 2, cur: 'shard', path: 'sd', pres: true, at: [6, -1], from: ['boss'], fx: { shardx: 1.5 } },
-    { id: 'sb', n: 'Lucky Shards', d: 'The Queen rolls your shards twice and keeps the higher', cost: 3, cur: 'shard', path: 'sd', pres: true, at: [5, -2], from: ['sa'], fx: { shardluck: 1 } },
-    { id: 'tp', n: 'Trapped Pawns', d: 'Some pawns are trapped: they explode when you linger', more: '18% of pawns are trapped. Get within 2 squares and they beep and glow for 2s, then explode in a 3x3. Being in it costs you. Capturing one pays nothing and sets it off at once', cost: 3, cur: 'shard', path: 'sd', pres: true, at: [6, -2], from: ['sa'], fx: { trap: 0.18 } },
-    { id: 'sc2', n: 'Shard Vein', d: 'The Queen can give up to 5 shards', cost: 4, cur: 'shard', path: 'sd', pres: true, at: [7, -2], from: ['sa'], fx: { shardmax: 5 } },
-    { id: 'ep', n: 'Passive Hunter', d: '+0.1x pawn gain for every passive enemy on the board', more: 'Pawn gain +0.1x for every passive enemy on the board (pawns, trapped pawns and the DVD square)', cost: 4, cur: 'shard', path: 'sd', pres: true, at: [5, -3], from: ['sb'], fx: { passive: 1 } },
-    { id: 'dv', n: 'DVD Square', d: 'A white square bounces around. Corners pay pawns', more: 'A passive white square bounces around the board and ignores walls. Every time it hits a corner the number above its head goes up and you get pawns (more per level and per corner). You cannot capture it. It counts as a passive enemy', cost: [4, 6, 9], max: 3, levels: [{ dvd: 1 }, { dvd: 2 }, { dvd: 3 }], cur: 'shard', path: 'sd', pres: true, at: [6, -3], from: ['tp'] },
-    { id: 'ea', n: 'Aggressive Hunter', d: '+0.1x pawn gain for every aggressive enemy on the board', more: 'Pawn gain +0.1x for every aggressive enemy on the board (bishops, rooks and knights)', cost: 4, cur: 'shard', path: 'sd', pres: true, at: [7, -3], from: ['sc2'], fx: { aggr: 1 } },
-    { id: 'upi', n: 'Unlock: Pawn Interest', d: 'Adds Pawn Interest to the pawn tree', cost: 5, cur: 'shard', path: 'sd', pres: true, at: [5, -4], from: ['ep'], fx: {} },
-    { id: 'ukm', n: 'Unlock: Kingmaker', d: 'Adds Kingmaker to the pawn tree', cost: 6, cur: 'shard', path: 'sd', pres: true, at: [6, -4], from: ['dv'], fx: {} },
-    { id: 'uhr', n: "Unlock: Hunter's Rhythm", d: "Adds Hunter's Rhythm to the king tree", cost: 6, cur: 'shard', path: 'sd', pres: true, at: [7, -4], from: ['ea'], fx: {} },
-    { id: 'ugr', n: 'Unlock: Long Reach', d: 'Adds Long Reach to the king tree', cost: 8, cur: 'shard', path: 'sd', pres: true, at: [7, -5], from: ['uhr'], fx: {} },
+    { id: 'boss', n: 'Challenge Boss', d: 'Fight the Queen and win shards', cost: 0, cur: 'shard', path: 'sd', pres: true, noline: true, at: [7, 0], from: ['qs'] },
+    // the Queen path: makes the fight easier or pay more
+    { id: 'qa', n: 'Steady Hands', d: 'Her warnings last 25% longer', cost: 3, cur: 'shard', path: 'sq', pres: true, at: [6, -1], from: ['boss'], fx: { warnx: 1.25 } },
+    { id: 'qb', n: 'Short Fight', d: 'The fight is 5s shorter', more: 'The Queen fight lasts 25s instead of 30s', cost: 4, cur: 'shard', path: 'sq', pres: true, at: [6, -2], from: ['qa'], fx: { bosscut: 5000 } },
+    { id: 'qc', n: 'Royal Shield', d: 'Block the first hit of every fight', more: 'The first hit you take in each Queen fight is blocked. You get 1.5s of safety after it', cost: 6, cur: 'shard', path: 'sq', pres: true, at: [6, -3], from: ['qb'], fx: { shield: 1 } },
+    { id: 'qd', n: 'Fair Price', d: 'Challenging the Queen costs 1 fewer king', more: 'Challenging costs 1 fewer king (never less than 1)', cost: 6, cur: 'shard', path: 'sq', pres: true, at: [6, -4], from: ['qc'], fx: { bosscheap: 1 } },
+    { id: 'qe', n: "Queen's Ransom", d: '+1 shard on every win', cost: 8, cur: 'shard', path: 'sq', pres: true, at: [6, -5], from: ['qd'], fx: { shardadd: 1 } },
+    { id: 'sa', n: 'Shard Boost', d: 'Shards from the Queen +50%', cost: 2, cur: 'shard', path: 'sd', pres: true, at: [8, -1], from: ['boss'], fx: { shardx: 1.5 } },
+    { id: 'sb', n: 'Lucky Shards', d: 'The Queen rolls your shards twice and keeps the higher', cost: 3, cur: 'shard', path: 'sd', pres: true, at: [7, -2], from: ['sa'], fx: { shardluck: 1 } },
+    { id: 'sc2', n: 'Shard Vein', d: 'The Queen can give up to 5 shards', cost: 4, cur: 'shard', path: 'sd', pres: true, at: [9, -2], from: ['sa'], fx: { shardmax: 5 } },
+    { id: 'ep', n: 'Passive Hunter', d: '+0.1x pawn gain for every passive enemy on the board', more: 'Pawn gain +0.1x for every passive enemy on the board (pawns, trapped pawns and the DVD square)', cost: 4, cur: 'shard', path: 'sd', pres: true, at: [7, -3], from: ['sb'], fx: { passive: 1 } },
+    { id: 'dv', n: 'DVD Square', d: 'A white square bounces around. Corners pay pawns', more: 'A passive white square bounces around the board and ignores walls. Every time it hits a corner the number above its head goes up and you get pawns (more per level and per corner). You cannot capture it. It counts as a passive enemy', cost: [4, 6, 9], max: 3, levels: [{ dvd: 1 }, { dvd: 2 }, { dvd: 3 }], cur: 'shard', path: 'sd', pres: true, at: [8, -3], from: ['sa'] },
+    { id: 'ea', n: 'Aggressive Hunter', d: '+0.1x pawn gain for every aggressive enemy on the board', more: 'Pawn gain +0.1x for every aggressive enemy on the board (bishops, rooks and knights)', cost: 4, cur: 'shard', path: 'sd', pres: true, at: [9, -3], from: ['sc2'], fx: { aggr: 1 } },
+    { id: 'upi', n: 'Unlock: Pawn Interest', d: 'Adds Pawn Interest to the pawn tree', cost: 5, cur: 'shard', path: 'sd', pres: true, at: [7, -4], from: ['ep'], fx: {} },
+    { id: 'ukm', n: 'Unlock: Kingmaker', d: 'Adds Kingmaker to the pawn tree', cost: 6, cur: 'shard', path: 'sd', pres: true, at: [8, -4], from: ['dv'], fx: {} },
+    { id: 'uhr', n: "Unlock: Hunter's Rhythm", d: "Adds Hunter's Rhythm to the king tree", cost: 6, cur: 'shard', path: 'sd', pres: true, at: [9, -4], from: ['ea'], fx: {} },
+    { id: 'ugr', n: 'Unlock: Long Reach', d: 'Adds Long Reach to the king tree', cost: 8, cur: 'shard', path: 'sd', pres: true, at: [9, -5], from: ['uhr'], fx: {} },
     // rest of the pawn gain path
     { id: 'g2', n: 'Pawn Bank', d: 'Pawn gain x1.5', cost: 500, need: ['p1'], at: [2, 0], from: ['g1'], fx: { mul: 1.5 } },
   ];
@@ -109,6 +114,7 @@
     o.ms = msOf(S.run);
     if (o.ms >= BISHOPS_AT) o.shoot = Math.max(o.shoot, 0.25);   // Shooter Pawns (bishops) start spawning
     if (o.ms >= ROOK_AT) o.rook = 1;                              // THE ROOK starts spawning
+    o.trap = o.ms >= 1 ? 0.18 : 0;                                  // trapped pawns start at milestone 1
     o.nite = o.ms >= KNIGHT_AT ? 1 : 0;                           // the Knight starts spawning
     o.n = o.size + o.grow;                                          // board side (Long Reach adds 3 per level)
     o.cap = Math.max(1, Math.round(o.cap * o.capx));   // max pawns on the board (Bigger Board doubles it)
@@ -325,6 +331,7 @@
     st.M = M; applyWalls();
     const s = stats();
     let t = `Milestone ${M}! New walls`;
+    if (M === 1) t = `Milestone ${M}! New walls and trapped pawns`;
     if (M === BISHOPS_AT) t = `Milestone ${M}! Bishops are coming`;
     if (M === ROOK_AT) t = `Milestone ${M}! Rooks are coming`;
     if (M === KNIGHT_AT) t = `Milestone ${M}! A Knight is hunting you`;
@@ -504,7 +511,7 @@
     });
     // names of the two main paths
     const lab = (t, c, r, f, cls) => `<span class="inc-lab ${cls}" data-for="${f}" style="left:${X(c)}px;top:${Y(r)}px">${t}</span>`;
-    nodes += lab('PAWN LEGION', -1, -3.4, 'e1', 'pl') + lab('ROYAL PATH', 1, -3.4, 'k1', 'rp') + lab('SHARD TREE', 6, 0.75, 'boss', 'sd');
+    nodes += lab('PAWN LEGION', -1, -3.4, 'e1', 'pl') + lab('ROYAL PATH', 1, -3.4, 'k1', 'rp') + lab('SHARD TREE', 7, 0.75, 'boss', 'sd') + lab('QUEEN PATH', 6, -6.1, 'qa', 'sq') + lab('BUFF PATH', 8, -6.1, 'sa', 'sd');
     cv.innerHTML = `<svg class="inc-lines" width="${W}" height="${H}">${lines}</svg>${nodes}`;
     cv.addEventListener('click', (e) => {
       const b = e.target.closest('.inc-node');
@@ -593,7 +600,7 @@
     if (x.id === 'boss') {
       const cd = bossCd(), cost = bossCost();
       r = st && st.boss ? '<span class="ii-m">The fight is on!</span>' : cd > 0 ? `<span class="ii-m">The Queen rests: <b>${Math.floor(cd / 60000)}:${String(Math.ceil(cd / 1000) % 60).padStart(2, '0')}</b></span>` : S.kings >= cost ? `<button type="button" class="inc-buy" id="inc-buy">Challenge &middot; <i class="inc-pawn" style="${pieceCss('king')}"></i>${cost} king${cost > 1 ? 's' : ''}</button>` : `<span class="ii-m">Needs <b>${cost}</b> king${cost > 1 ? 's' : ''} to challenge</span>`;
-      el.innerHTML = `<span class="ii-t"><b>#${x.num} ${x.n}</b> <i class="ii-lv">Queen LV ${S.bossWins + 1}</i> Survive 30s against the Queen: her health bar is the timer. Any hit and you lose. Win for shards. She gets stronger and costs more every time you beat her (won ${S.bossWins}x).</span><span class="ii-r">${r}</span>`;
+      el.innerHTML = `<span class="ii-t"><b>#${x.num} ${x.n}</b> <i class="ii-lv">Queen LV ${S.bossWins + 1}</i> Survive ${Math.round((BOSS_MS - stats().bosscut) / 1000)}s against the Queen: her health bar is the timer. Any hit and you lose. Win for shards. She gets stronger and costs more every time you beat her (won ${S.bossWins}x).</span><span class="ii-r">${r}</span>`;
       const bb = $('#inc-buy'); if (bb) bb.onclick = bossStart;
       return;
     }
@@ -827,7 +834,7 @@
   }
   /** the king takes a hit: pawns are lost (in the Queen fight any hit ends the fight). Returns true when the fight ended */
   function hurt(loss) {
-    if (st.boss) { bossEnd(false); return true; }
+    if (st.boss) return bossHit();
     loss = Math.min(S.pawns, Math.max(1, Math.round(loss)));
     S.pawns -= loss; save();
     pop(st.king, '-' + fmt(loss), 'bad'); sfx('hurt'); hurtFx(); renderTree(); paint();
@@ -986,7 +993,7 @@
 
   /* ------------------------------------------------------------------ the Queen boss fight: survive 30s in an arena, her health bar is the timer */
   const BOSS_MS = 30000, BOSS_CD = 120000;
-  const bossCost = () => 1 + S.bossWins;                                   // kings to challenge: 1, then 1 more after every win
+  const bossCost = () => Math.max(1, 1 + S.bossWins - stats().bosscheap);                                   // kings to challenge: 1, then 1 more after every win
   const bossCd = () => Math.max(0, BOSS_CD - (Date.now() - (S.bossAt || 0)));   // 2 minutes between fights
   const cellEl = (q) => $(`#inc-board .square[data-s="${q}"]`);
   const setCls = (cells, cls, on) => cells.forEach((q) => { const c = cellEl(q); if (c) c.classList.toggle(cls, on); });
@@ -1012,27 +1019,28 @@
     if (b) b.classList.toggle('hidden', !on);
     const ms = $('#inc-ms'); if (ms) ms.classList.toggle('hidden', !!on);
     const q = $('#inc-bq'); if (q) q.setAttribute('style', pieceCss('queen'));
-    const bn = $('#inc-bn'); if (bn && st && st.boss) bn.textContent = 'QUEEN LV ' + (st.boss.L + 1);
+    const bn = $('#inc-bn'); if (bn && st && st.boss) bn.textContent = 'QUEEN LV ' + (st.boss.L + 1) + (st.boss.shield ? ' + SHIELD' : '');
     if (on && st && st.boss) banner('QUEEN LV ' + (st.boss.L + 1), 'warn');
-    const h = $('#inc-hint'); if (h && on) h.textContent = 'Survive 30s! Stay off the red squares and lanes. Any hit and you lose.';
+    const h = $('#inc-hint'); if (h && on) h.textContent = 'Survive ' + Math.round(st.boss.ms / 1000) + 's! Stay off the red squares and lanes. Any hit and you lose.';
   }
   /** 1 to 3 shards (up to 5 with Shard Vein); Lucky Shards rolls twice and keeps the higher; Shard Boost adds 50% */
   function rollShards(s) {
     const roll = () => 1 + Math.floor(Math.random() * s.shardmax);
     let n = roll();
     if (s.shardluck) n = Math.max(n, roll());
-    return Math.ceil(n * s.shardx);
+    return Math.ceil(n * s.shardx) + s.shardadd;
   }
   function bossStart() {
     if (!st || st.boss) return;
     const cost = bossCost();
     if (bossCd() > 0) { sfx('deny'); toast('The Queen is resting'); return; }
     if (S.kings < cost) { sfx('deny'); toast('Not enough kings'); return; }
-    if (!window.confirm(`Challenge the Queen for ${cost} king${cost > 1 ? 's' : ''}? Survive 30s. Any hit ends the fight and the king${cost > 1 ? 's are' : ' is'} spent. Win to get shards.`)) return;
+    if (!window.confirm(`Challenge the Queen for ${cost} king${cost > 1 ? 's' : ''}? Survive ${Math.round((BOSS_MS - stats().bosscut) / 1000)}s. Any hit ends the fight and the king${cost > 1 ? 's are' : ' is'} spent. Win to get shards.`)) return;
     S.kings -= cost; S.bossAt = Date.now(); save();
     st.shots.forEach((h) => h.el.remove()); st.shots = [];
     st.sweeps.forEach((h) => { if (h.lane) h.lane.remove(); h.el.remove(); }); st.sweeps = [];
-    st.boss = { L: S.bossWins, t0: st.T, nextAtk: st.T + 1800, nextB: st.T + 5000, nextR: st.T + 9000, hz: [], stash: { pawns: st.pawns, pending: st.pending } };
+    const s1 = stats();
+    st.boss = { L: S.bossWins, t0: st.T, ms: BOSS_MS - s1.bosscut, shield: !!s1.shield, grace: 0, warnx: s1.warnx, nextAtk: st.T + 1800, nextB: st.T + 5000, nextR: st.T + 9000, hz: [], stash: { pawns: st.pawns, pending: st.pending } };
     st.pawns = []; st.pending = [];
     if (st.dvd && st.dvd.el) st.dvd.el.style.display = 'none';
     st.cd = 0; st.ch = stats().moves;
@@ -1059,6 +1067,17 @@
     save(); bossUi(false); renderTree(); paint();
     return true;
   }
+  /** the king got hit in the Queen fight: the Royal Shield blocks the first one, anything else ends the fight. Returns true when the fight ended */
+  function bossHit() {
+    const b = st.boss; if (!b) return false;
+    if (st.T < (b.grace || 0)) return false;
+    if (b.shield) {
+      b.shield = false; b.grace = st.T + 1500; sfx('hurt'); hurtFx(); toast('Royal Shield blocked a hit!');
+      const bn = $('#inc-bn'); if (bn) bn.textContent = 'QUEEN LV ' + (b.L + 1);
+      return false;
+    }
+    bossEnd(false); return true;
+  }
   function mkHz(kind, cells, o) {
     st.boss.hz.push({ kind, cells, warn: o.warn, step: o.step || 0, hold: o.hold || 400, t: -(o.delay || 0), head: o.head, el: null, shown: false, on: false, last: -1 });
   }
@@ -1070,7 +1089,7 @@
   }
   /** walls pop up on the warned squares for a few seconds; the king loses if one pops up on it */
   function popOn(h) {
-    if (h.cells.includes(st.king)) { bossEnd(false); return true; }
+    if (h.cells.includes(st.king)) { if (bossHit()) return true; h.cells = h.cells.filter((c) => c !== st.king); }
     h.cells.forEach((q) => { st.walls.add(q); const i = st.pawns.findIndex((p) => p.sq === q); if (i >= 0) st.pawns.splice(i, 1); });
     sfx('boom'); paint();
     return false;
@@ -1102,7 +1121,7 @@
         lit = h.cells;
         if (h.last < 0) { h.last = 0; setCls(h.cells, 'inc-hzh', true); }
       }
-      if (lit.includes(st.king)) { bossEnd(false); return true; }
+      if (lit.includes(st.king)) { if (bossHit()) return true; }
     }
     return false;
   }
@@ -1144,7 +1163,7 @@
     },
   };
   function bossAttack(b) {
-    const L = b.L, W = Math.max(500, 1100 - 60 * L);
+    const L = b.L, W = Math.max(500, 1100 - 60 * L) * b.warnx;
     const kinds = ['charge'];
     if (L >= 1) kinds.push('diag'); if (L >= 2) kinds.push('rain'); if (L >= 3) kinds.push('red'); if (L >= 4) kinds.push('pop'); if (L >= 5) kinds.push('half');
     const pool = kinds.concat(kinds.slice(-2));   // her newest attacks come up more often
@@ -1162,9 +1181,9 @@
   function bossTick(dt) {
     const b = st.boss, el = st.T - b.t0, L = b.L;
     const f = $('#inc-bossfill'), t = $('#inc-bosst');
-    if (f) f.style.width = Math.max(0, (1 - el / BOSS_MS) * 100) + '%';
-    if (t) t.textContent = Math.max(0, Math.ceil((BOSS_MS - el) / 1000)) + 's';
-    if (el >= BOSS_MS) { bossEnd(true); return; }
+    if (f) f.style.width = Math.max(0, (1 - el / b.ms) * 100) + '%';
+    if (t) t.textContent = Math.max(0, Math.ceil((b.ms - el) / 1000)) + 's';
+    if (el >= b.ms) { bossEnd(true); return; }
     if (hzTick(dt)) return;
     if (st.T >= b.nextAtk) { bossAttack(b); b.nextAtk = st.T + Math.max(1100, 2600 - 140 * L); }
     if (st.T >= b.nextB) { summon(false); b.nextB = st.T + Math.max(5000, 9000 - 400 * L); }
@@ -1293,5 +1312,13 @@
     LP.showPage('menu');
   }
 
-  LP.incremental = { open };
+  LP.incremental = {
+    open,
+    /** Mod menu: add pawns, kings or shards (what the game shows is refreshed if it is on screen) */
+    give(kind, n) {
+      if (!['pawns', 'kings', 'shards'].includes(kind) || !(n > 0)) return;
+      S[kind] += n; save();
+      try { head(); renderTree(); paint(); } catch (e) { /* the game is not open right now */ }
+    },
+  };
 })();

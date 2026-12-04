@@ -115,7 +115,8 @@
           guard = setTimeout(() => { if (cur === c) { w.postMessage('stop'); setTimeout(() => { if (cur === c) fail('search did not stop'); }, 2500); } }, ms + 4000);
           w.postMessage('setoption name MultiPV value ' + (o.multipv || 1));
           w.postMessage('position fen ' + fen);
-          w.postMessage(o.depth ? 'go depth ' + o.depth : 'go movetime ' + ms);
+          const only = o.searchmoves && o.searchmoves.length ? ' searchmoves ' + o.searchmoves.join(' ') : '';   // only these root moves (Hex King lets Stockfish pick among the moves that are legal there)
+          w.postMessage((o.depth ? 'go depth ' + o.depth : 'go movetime ' + ms) + only);
         });
       });
       const p = chain.then(job, job);

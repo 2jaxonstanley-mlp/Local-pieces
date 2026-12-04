@@ -19,7 +19,7 @@ const PIECE_CHARS = {
 const FILES = 'abcdefgh';
 
 /** Custom gamemodes (Online > Custom): Chess960, 3-Check, King of the Hill, Atomic, Horde, Racing Kings and a position of your own (Custom FEN). */
-const VARIANT_IDS = ['c960', '3check', 'koth', 'atomic', 'horde', 'racing', 'fen'];
+const VARIANT_IDS = ['c960', '3check', 'koth', 'atomic', 'horde', 'racing', 'fen', 'hex'];
 const HORDE_FEN = 'rnbqkbnr/pppppppp/8/1PP2PP1/PPPPPPPP/PPPPPPPP/PPPPPPPP/PPPPPPPP w kq - 0 1';
 const RACING_FEN = '8/8/8/8/8/8/krbnNBRK/qrbnNBRQ w - - 0 1';
 /** Chess960 start position number (0 to 959, 518 is the normal one) as the 8 back-rank pieces, a-file first. */
@@ -82,6 +82,7 @@ class Chess {
     this.vm = false;      // true while a custom gamemode is on (set by reset)
     this.vWhy = '';       // why a custom gamemode ended, in words
     this.chk = { [WHITE]: 0, [BLACK]: 0 };   // 3-Check: checks given so far
+    this.hexCap = 0; this.hexSum = 0; this.leapCd = 0;   // Hex King: captures the Hex King has made, allies summoned so far, turns until Queen Leap is ready again
     this.kf = 4; this.rfK = 7; this.rfQ = 0;   // the king's start file and the files of the king-side / queen-side rooks (they move in Chess960)
     this.reset();
   }
@@ -123,6 +124,7 @@ class Chess {
   _variantStart() {
     this.vm = VARIANT_IDS.indexOf(this.mode) >= 0;
     this.chk = { [WHITE]: 0, [BLACK]: 0 }; this.kf = 4; this.rfK = 7; this.rfQ = 0; this.vWhy = '';
+    this.hexCap = 0; this.hexSum = 0; this.leapCd = 0;
     if (!this.vm) return;
     const m = this.mode, vp = this.vp || {};
     if (m === 'c960') {
@@ -133,6 +135,55 @@ class Chess {
     } else if (m === 'horde') this.loadFen(HORDE_FEN);
     else if (m === 'racing') this.loadFen(RACING_FEN);
     else if (m === 'fen' && vp.fen) { this.loadFen(vp.fen); this.problems(); }
+    else if (m === 'hex') {   // Hex King: White is the Hex King alone, Black has the whole army (and may still castle)
+      for (let f = 0; f < 8; f++) { this.board[sq(f, 0)] = 0; this.board[sq(f, 1)] = 0; }
+      this.board[sq(4, 0)] = WHITE | KING;
+      this.castling = 0b1100;
+    }
+  }
+
+  /** Hex King: every square a White piece attacks. The Hex King reaches 2 squares in a straight line or diagonal, the Hex Knight also steps one square any way, and the Hex Bishop, Rook and Queen slide with nothing able to block them. */
+  _hexAtk(t) {
+    const tf = fileOf(t), tr = rankOf(t);
+    for (let s = 0; s < 128; s++) {
+      if (s & 0x88) { s += 7; continue; }
+      const p = this.board[s];
+      if (!p || (p & COLOR_MASK) !== WHITE) continue;
+      const dx = Math.abs(fileOf(s) - tf), dy = Math.abs(rankOf(s) - tr);
+      if (!dx && !dy) continue;
+      const line = dx === 0 || dy === 0, diag = dx === dy;
+      const ty = p & TYPE_MASK;
+      if (ty === KING) { if ((line || diag) && Math.max(dx, dy) <= 2) return true; }
+      else if (ty === KNIGHT) { if ((dx === 1 && dy === 2) || (dx === 2 && dy === 1) || Math.max(dx, dy) === 1) return true; }
+      else if (ty === BISHOP) { if (diag) return true; }
+      else if (ty === ROOK) { if (line) return true; }
+      else if (ty === QUEEN) { if (line || diag) return true; }
+      else if (ty === PAWN) { if (dx === 1 && tr - rankOf(s) === 1) return true; }
+    }
+    return false;
+  }
+
+  /** Hex King: the moves of a White piece. Nothing blocks them: they jump. flags 16 marks a Queen Leap move (further than the king's 2 squares). */
+  _genHex(s) {
+    const p = this.board[s], ty = p & TYPE_MASK, out = [];
+    const land = (to, flags) => {
+      if (to & 0x88) return false;
+      const t = this.board[to];
+      if (t && (t & COLOR_MASK) === WHITE) return true;      // own piece: cannot land, but the jump goes on
+      if (t && (t & TYPE_MASK) === KING) return true;        // a king is never taken
+      out.push({ from: s, to, flags: flags || 0, promo: 0 });
+      return true;
+    };
+    const ray = (dirs, from, to, flags) => { for (const d of dirs) for (let k = from; k <= to; k++) { const n = s + d * k; if (n & 0x88) break; land(n, flags); } };
+    const ALL = KING_DELTAS;
+    if (ty === KING) {
+      ray(ALL, 1, 2, 0);
+      if (this.leapCd === 0) ray(ALL, 3, 7, 16);              // Queen Leap
+    } else if (ty === KNIGHT) { for (const d of KNIGHT_DELTAS.concat(KING_DELTAS)) land(s + d, 0); }
+    else if (ty === BISHOP) ray(BISHOP_DIRS, 1, 7, 0);
+    else if (ty === ROOK) ray(ROOK_DIRS, 1, 7, 0);
+    else if (ty === QUEEN) ray(ALL, 1, 7, 0);
+    return out;
   }
 
   /** Has a custom gamemode been won (or drawn)? Returns '1-0', '0-1', '1/2-1/2' or null, and sets vWhy. */
@@ -250,6 +301,7 @@ class Chess {
   }
 
   attacked(sqTarget, byColor) {
+    if (this.mode === 'hex' && byColor === WHITE) return this._hexAtk(sqTarget);
     // Pawns
     const pawnDir = byColor === WHITE ? -16 : 16;
     for (const df of [-1, 1]) {
@@ -346,6 +398,7 @@ class Chess {
   genPieceMoves(s) {
     const p = this.board[s];
     if (!p) return [];
+    if (this.mode === 'hex' && (p & COLOR_MASK) === WHITE && (p & TYPE_MASK) !== PAWN) return this._genHex(s);
     if (this.isSecretDisguised(s)) {
       // A disguised secret piece moves as what it looks like OR as a queen.
       // Queen-only moves are flagged q:1 and reveal the piece.
@@ -707,6 +760,19 @@ class Chess {
 
     if (col === BLACK) this.fullmove++;
 
+    if (this.mode === 'hex' && col === WHITE) {   // Hex King: count the King's captures, summon allies, run the Queen Leap cooldown
+      const hx = hist.hx = { sq: [], cap: this.hexCap, sum: this.hexSum, lcd: this.leapCd };
+      if (captured && (p & TYPE_MASK) === KING) this.hexCap++;
+      if (m.flags === 16) this.leapCd = 3; else if (this.leapCd > 0) this.leapCd--;
+      const kq = this.kingSquare(WHITE), ally = [KNIGHT, BISHOP, ROOK, QUEEN];
+      while (kq >= 0 && this.hexSum < 4 && this.hexSum < Math.floor(this.hexCap / 3)) {
+        let at = -1;
+        for (const d of [16, 1, -1, -16, 17, 15, -15, -17]) { const n = kq + d; if (!(n & 0x88) && !this.board[n]) { at = n; break; } }
+        if (at < 0) break;                                    // no room beside the king: the ally comes as soon as there is
+        this.board[at] = WHITE | ally[this.hexSum]; this.hexSum++; hx.sq.push(at);
+      }
+    }
+
     if (this.mode === '3check' && this.kingAttacked(enemy)) this.chk[col]++;   // 3-Check: count the check just given
 
     // Chess Royale: moving a piece earns 1 elixir (up to 10)
@@ -766,6 +832,7 @@ class Chess {
     // Actually after make, turn has flipped, so the mover is the opposite of current turn
     const mover = hist.mover || (this.turn === WHITE ? BLACK : WHITE);
     this.pW = hist.pW; this.kingTaken = hist.kt;
+    if (hist.hx) { for (const a of hist.hx.sq) this.board[a] = EMPTY; this.hexCap = hist.hx.cap; this.hexSum = hist.hx.sum; this.leapCd = hist.hx.lcd; }
 
     if (hist.sn) {   // take the snails back a step and give back whatever they ate
       for (const [s, p] of hist.sn.eaten) this.board[s] = p;
@@ -995,6 +1062,7 @@ Chess.VARIANTS = [
   ['horde', 'Horde', 'White has a huge wall of pawns, Black has the normal army.'],
   ['racing', 'Racing Kings', 'No checks allowed. Be first to get your king to the 8th rank.'],
   ['fen', 'Custom position', 'Start from any position you paste in as a FEN.'],
+  ['hex', 'Hex King', 'One jumping king against a whole army. Summon allies as you capture.'],
 ];
 
 // Export for browser

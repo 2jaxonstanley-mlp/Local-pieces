@@ -55,6 +55,7 @@
 
   let phase = 'menu';          // menu | names | pick-w | pick-b | play | over | replay
   let selected = -1;
+  let leapArm = false;   // Hex King: Queen Leap is switched on for this turn
   let legalTargets = [];
   let preHold = -1;   // after a premove was dropped as illegal, the rest wait until one more full move has been played
   let preFresh = false;
@@ -437,6 +438,7 @@
       const lm = legalSet.get(s);
       el.classList.toggle('legal', !!lm);
       el.classList.toggle('capture', !!lm && (!!p || lm.flags === 2));
+      el.classList.toggle('leap', !!lm && lm.flags === 16);
       el.classList.toggle('pickable', picking && !!p && (p & 24) === pickColor && (G.mode === 'guess' || ((p & 7) !== KING && (p & 7) !== QUEEN)));
       el.classList.toggle('secret', (phase === 'replay' && G.isSecretDisguised(s)) || s === qSq);
       const hmate = hintMoves.mate || null, hbril = hintMoves.brill || null;
@@ -497,6 +499,7 @@
         } else pe.textContent = glyph(p);
         el._code = code;
       }
+      if (pe) pe.classList.toggle('hexp', G.mode === 'hex' && !!p && isWhite(p));   // Hex King and its allies glow
     }
     paintGhosts();
     paintPreTint();
@@ -802,6 +805,7 @@
       text = nameOf(who) + ' revealed a Secret Queen. ' + text;
     }
     if (G.mode === 'snail') text = snailLine(h) + text;
+    if (G.mode === 'hex' && h && h.hx && h.hx.sq.length) text = 'A ' + ({ 2: 'Hex Knight', 3: 'Hex Bishop', 4: 'Hex Rook', 5: 'Hex Queen' })[G.board[h.hx.sq[h.hx.sq.length - 1]] & 7] + ' joined the Hex King. ' + text;
     if (G.mode === 'royale' && h && h.move.spawn) text = nameOf(h.mover) + ' spawned a ' + PNAME[h.move.spawn] + '. ' + text;
     if (G.mode === 'gamble') {
       if (h && h.mover === G.turn) text = nameOf(G.turn) + ' moves again';
@@ -908,6 +912,7 @@
     renderSnailInfo();
     renderOdds();
     renderRoyale();
+    renderHex();
     renderGuessBar();
     liveSnap();
   }
@@ -939,7 +944,8 @@
     vmode = vm; vparams = Chess.vpParse(vm, vp);
     guardSlots(() => {
       pendingTc = null;
-      if (how === 'local') { closeSheet(); startGame('custom', false, null); } else askDifficulty('custom');
+      if (vm === 'hex') { closeSheet(); startGame('custom', false, 'stockfish'); }   // Hex King is always played against Stockfish
+      else if (how === 'local') { closeSheet(); startGame('custom', false, null); } else askDifficulty('custom');
     });
   }
 
@@ -1061,7 +1067,7 @@
     clearInterval(revealTimer); revealSet = new Set(); revealAll = false; viewSide = 0; arrs = {};
     gFirst = 0;
     marks = { [WHITE]: {}, [BLACK]: {} }; markTool = ''; gwStage = ''; gwLast = ''; pendingBotGuess = -1;
-    spawnSel = 0;
+    spawnSel = 0; leapArm = false;
     if (m === 'gamble' && !startFen) { gFirst = Math.random() < 0.5 ? WHITE : BLACK; game.turn = gFirst; }   // even the first turn is a 50/50 roll
     G = game;
     session.fresh();
@@ -1246,6 +1252,7 @@
         afterNames();
       };
     });
+    if (game.mode === 'hex') sheet.querySelector('[data-side="w"]').click();   // the Hex King is always White
   }
 
   function askYN(question, sub, cb) {
@@ -1512,6 +1519,55 @@
     maybeAI();
     refreshHint();
   }
+
+  /* ------------------------------------------------ Hex King */
+  const HEX_ALLY = ['Hex Knight', 'Hex Bishop', 'Hex Rook', 'Hex Queen'], HEX_GLYPH = ['\u265E', '\u265D', '\u265C', '\u265B'];
+  /** The Queen Leap button (left side of the screen) and, under the board, the Hex panel: capture bar and the four allies. */
+  function renderHex() {
+    let bar = $('#hex-bar'), pan = $('#hex-panel');
+    const on = G.mode === 'hex' && (phase === 'play' || phase === 'over');
+    if (!bar) {
+      if (!on) return;
+      bar = document.createElement('div'); bar.id = 'hex-bar'; bar.className = 'hex-bar hidden';
+      bar.innerHTML = '<button id="hex-leap" class="hex-leap" type="button"><span class="hx-q">\u265B</span><b>Queen Leap</b><small></small></button>';
+      document.body.appendChild(bar);
+      $('#hex-leap').onclick = () => {
+        if (!hexCanLeap()) { sfxDeny(); return; }
+        leapArm = !leapArm;
+        const k = G.kingSquare(WHITE);
+        if (selected >= 0) select(selected); else if (k >= 0) select(k); else renderAll();
+      };
+    }
+    if (!pan) {
+      pan = document.createElement('div'); pan.id = 'hex-panel'; pan.className = 'hex-panel hidden';
+      pan.innerHTML = '<div class="hx-top"><b>Hex King</b><span>Captures <b id="hx-n">0</b></span></div><div class="hx-bar"></div><div class="hx-tray">'
+        + HEX_GLYPH.map((g, i) => '<div class="hx-a" data-i="' + i + '"><span>' + g + '\uFE0E</span><em>' + (3 * (i + 1)) + '</em><small>' + HEX_ALLY[i].replace('Hex ', '') + '</small></div>').join('') + '</div>';
+      const bd = $('#board'), anchor = $('#royale');
+      (anchor ? anchor.parentNode : bd.parentNode).insertBefore(pan, anchor || null);
+      const seg = $('.hx-bar', pan); for (let k = 0; k < 12; k++) { const e = document.createElement('i'); if (k % 3 === 2) e.className = 'mk'; seg.appendChild(e); }
+    }
+    // landscape: the button floats on the left of the screen. Portrait: it sits at the top of the Hex panel so it never covers the board or the moves
+    const host = window.matchMedia('(orientation: portrait)').matches ? pan : document.body;
+    if (bar.parentNode !== host) host === pan ? pan.insertBefore(bar, pan.firstChild) : document.body.appendChild(bar);
+    bar.classList.toggle('hidden', !on);
+    pan.classList.toggle('hidden', !on);
+    if (!on) return;
+    const b = $('#hex-leap'), cd = G.leapCd;
+    const can = hexCanLeap();
+    if (!can) leapArm = false;
+    b.disabled = !can && !leapArm;
+    b.classList.toggle('on', leapArm);
+    b.classList.toggle('cool', cd > 0);
+    b.querySelector('b').textContent = leapArm ? 'Leap ON' : 'Queen Leap';
+    b.querySelector('small').textContent = cd > 0 ? 'Ready in ' + cd + (cd === 1 ? ' turn' : ' turns') : leapArm ? 'Tap a far square' : 'Ready';
+    $('#hx-n', pan).textContent = G.hexCap;
+    [...$('.hx-bar', pan).children].forEach((s, k) => s.classList.toggle('on', k < Math.min(12, G.hexCap)));
+    [...$('.hx-tray', pan).children].forEach((a, k) => { a.classList.toggle('got', k < G.hexSum); a.classList.toggle('next', k === G.hexSum); });
+    if (G.hexSum > (pan._sum || 0)) { pan.classList.remove('flash'); void pan.offsetWidth; pan.classList.add('flash'); }
+    pan._sum = G.hexSum;
+  }
+  const hexCanLeap = () => G.mode === 'hex' && phase === 'play' && G === game && !aiBusy && !pendingPromo && humanTurn() && !bots && viewPly === sans.length && game.leapCd === 0 && game.turn === WHITE;
+  const sfxDeny = () => { try { if (window.LP.sfx) window.LP.sfx('deny'); } catch (e) { /* ignore */ } };
 
   /* ------------------------------------------------ Chess Royale */
   /** The elixir meters (both sides) and the spawn tray for the side to move. */
@@ -1827,6 +1883,7 @@
         const e5 = game.legalMoves().find((x) => x.from === 0x64 && x.to === 0x44);
         if (e5) { done(e5); return; }
       }
+      if (game.mode === 'hex') { hexBot(game, maxMs, seen, done, token); return; }
       if (SF_BOTS[level] && window.LP.Stockfish && mode !== 'secret') {   // the real engine; if it is missing (or slow) the Insane search plays instead
         const SF = window.LP.stockfishFor(level), fb = () => searchMove(game, 'insane', game.turn, seen, done, maxMs, level === 'patricia' ? 'aggressive' : botStyle);
         const ms = maxMs ? Math.min(1000, maxMs) : level === 'stockfishfull' ? 1500 : 1000;
@@ -1841,6 +1898,21 @@
       if (mode === 'guess' && window.GuessBot) window.GuessBot.choose(game, fullMoves, startFen, level, game.turn, done, initialSecrets[game.turn]);   // it only knows what it has seen
       else searchMove(game, level, game.turn, seen, done, maxMs, botStyle);
     }, 20);
+  }
+
+  /** Hex King: Stockfish plays Black. It sees an ordinary position (the Hex King is just a king), but may only pick among the moves that are legal against the Hex King's reach. If it is missing the Insane search plays instead. */
+  function hexBot(g, maxMs, seen, done, token) {
+    const legal = g.legalMoves();
+    const fb = () => { if (token === aiToken) searchMove(g, 'insane', g.turn, seen, done, maxMs, botStyle); };
+    const SF = window.LP.Stockfish;
+    if (!legal.length || !SF) { fb(); return; }
+    if (!SF.available() && !SF.failed()) setStatus('', 'dim', 'Loading Stockfish<span class="dots"><i>.</i><i>.</i><i>.</i></span>');
+    const uci = (m) => alg(m.from) + alg(m.to) + (m.promo ? ({ 5: 'q', 4: 'r', 3: 'b', 2: 'n' })[m.promo] : '');
+    SF.analyse(g.toFen(), { movetime: maxMs ? Math.min(1000, maxMs) : 1000, searchmoves: legal.map(uci) }).then((r) => {
+      if (token !== aiToken) return;
+      const pick = r && r.best && legal.find((m) => uci(m) === r.best);
+      if (pick) done(pick); else fb();
+    }, () => fb());
   }
 
   boardEl.addEventListener('click', (e) => {
@@ -2339,6 +2411,7 @@
     selected = s;
     spawnSel = 0;
     legalTargets = game.legalMovesFrom(s);
+    if (game.mode === 'hex' && !leapArm) legalTargets = legalTargets.filter((m) => m.flags !== 16);   // Queen Leap moves only show once the Leap button is on
     if (game.mode === 'c960') {   // Chess960 castling is the king taking its own rook; tapping the square the king lands on works too
       for (const m of legalTargets.slice()) {
         if (m.flags !== 4 && m.flags !== 8) continue;
@@ -2375,6 +2448,7 @@
     hintMoves = [];
     spawnSel = 0;
     showQueen = false;   // the queen is hidden again once the turn is done
+    leapArm = false;
     const bookMove = !isTas() && !isTwist() && !!(window.MoveRating && window.MoveRating.isBook && window.MoveRating.isBook(game, m));   // only book moves are labelled while you play; everything else comes from Analyze game
     const san = game.moveToSan(m);
     const mover = game.turn;
