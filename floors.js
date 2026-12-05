@@ -31,7 +31,7 @@
   const imgs = {};
   const img = (src) => imgs[src] || (imgs[src] = Object.assign(new Image(), { src }));
   LP.floorsImg = img;
-  ['floors-sun.png', 'floors-poster.png', 'floors-pointer.png', 'floors-coin-spin.png', 'floors-clock.png', 'floors-host.png', 'floors-wood.png', 'floors-metal.png', 'floors-logo.png', 'floors-teddy.png', 'floors-wheel.png', 'floors-wheel-pointer.png', 'floors-dpad.png', 'mr.png'].forEach(img);
+  ['floors-sun.png', 'floors-poster.png', 'floors-pointer.png', 'floors-coin-spin.png', 'floors-clock.png', 'floors-host.png', 'floors-wood.png', 'floors-metal.png', 'floors-logo.png', 'floors-teddy.png', 'floors-wheel.png', 'floors-wheel-pointer.png', 'floors-dpad.png', 'floors-turret.png', 'mr.png'].forEach(img);
 
   function build() {
     if (built) return;

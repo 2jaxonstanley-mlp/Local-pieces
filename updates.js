@@ -10,6 +10,11 @@
   const LP = (window.LP = window.LP || {});
   LP.UPDATES = {
     log: [
+    { id: 'u62', date: '2026-12-05', title: 'Floors of Fate: the Turret map', items: [
+      "new map: Turret. You start in an elevator at the bottom of a grassy field with hills, and a gatling turret is aimed right at you. The screen shakes and something bangs, then the doors open and it says \"Think fast, chucklenuts!\"",
+      "about a second later it fires for 5 seconds. Every bullet is an instant line, they spread out, and each one does 10 damage. The hills block bullets, so use them for cover",
+      "you can't leave the elevator during the round, but the two columns against the side walls are safe, so hug a wall. The middle is not. After the gunfire there's a small chance it stops for a moment and then takes one big shot at where you were standing. That one does 40 damage. Then the doors close",
+    ] },
     { id: 'u61', date: '2026-12-05', title: 'Floors of Fate: new controls and effect pop-up', items: [
       "new: the move buttons are your drawing now, a 3x3 grid with you in the middle. There are 8 buttons around you, so you can walk diagonally too (on a keyboard, hold two arrow keys together). The jump button is much bigger",
       "new: tapping an effect opens a bigger pop-up with its quote, what it does in plain words and the exact boosts and penalties. Effects that stack show a count like 2x",

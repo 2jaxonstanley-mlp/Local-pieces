@@ -17,6 +17,7 @@
     fire: ['Got a little too warm', 'Hot stuff. Very hot stuff', 'The floor was lava (and fire)'],
     teddy: ['Hugged to death by Red Teddies', 'A Red Teddy bounced you out'],
     pit: ['Fell through the floor', 'The floor was unstable. You were not'],
+    turret: ['Gunned down by the turret', 'Should have thought faster', 'Think fast, chucklenuts! (you did not)'],
     fall: ['Fell off the map', 'USER was falling, falling, falling... ok you get it.'],
   };
   const EXIT = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#fff" d="M8 5h20v5H13v28h15v5H8z"/><circle fill="#fff" cx="33" cy="12" r="3.6"/><path fill="#fff" d="M25 25l5-7c1-1.4 3-1.6 4.300-.4l3.700 3.400 4 1.200-1 3.600-5.500-1.400-1.800-1.700-1.600 3.400 4.200 4.200V40h-3.800v-6l-4.200-3.500-3.200 6.500-3.500-1.700z"/></svg>';
@@ -134,7 +135,7 @@
   function launch() {
     phase = 'going'; hideMenu(); UI().closeAll(); ebtn(false);
     fade(() => {
-      const all = [LP.floorsFloor, LP.floorsWheel].filter(Boolean);
+      const all = [LP.floorsFloor, LP.floorsWheel, LP.floorsTurret].filter(Boolean);
       floor = nextFloor || pick(all); nextFloor = null;
       run.entered += 1; roundActive = true; phase = 'floor'; roundStart = performance.now(); roundEnd = roundStart + (floor.duration || ROUND) * 1000;
       floor.reset(); Core().setScene(floor);
