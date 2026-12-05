@@ -10,6 +10,18 @@
   const LP = (window.LP = window.LP || {});
   LP.UPDATES = {
     log: [
+    { id: 'u61', date: '2026-12-05', title: 'Floors of Fate: new controls and effect pop-up', items: [
+      "new: the move buttons are your drawing now, a 3x3 grid with you in the middle. There are 8 buttons around you, so you can walk diagonally too (on a keyboard, hold two arrow keys together). The jump button is much bigger",
+      "new: tapping an effect opens a bigger pop-up with its quote, what it does in plain words and the exact boosts and penalties. Effects that stack show a count like 2x",
+      "changed: the floor streak is a big number at the bottom right. It's white, and every 50 floors it turns a new random colour. Return to Lobby only works while you wait in the elevator for the next floor",
+    ] },
+    { id: 'u60', date: '2026-12-05', title: 'Floors of Fate: the elevator loop and status effects', items: [
+      "new: floors start by themselves now. Walk into the lobby elevator, wait 3 seconds while the doors slowly close, then the screen fades and you're inside. After a 5 to 15 second wait, the next floor starts. When a floor ends you're sent back to the elevator for the next wait",
+      "new: Floor 1 (Mr's void) starts with you inside an elevator on the plate, so you walk out yourself. The Wheel of Fate drops you straight onto the map, and its elevator is blocked off at the bottom by the red door",
+      "new: a button at the top of the screen opens the elevator buttons (Floor Selector and the rest) while you're in the elevator. Your floor streak and the time until the next floor now show at the bottom of the screen",
+      "new: effects bar above your hotbar. Tap an effect to see what it does. Harmful ones have a green border. The Magic Mirror now gives you Glassed!. There's a Compact effects switch in Settings",
+      "changed: walking cooldown is 0.2s (Glassed! makes it 10% quicker). When you die you lose every effect, but you keep the items you bought",
+    ] },
     { id: 'u59', date: '2026-12-05', title: 'Floors of Fate: shadows', items: [
       "new look: shadows! Coins, Mr, the Host and the wheel stand now sit on the floor with a shadow, the wheel and everything hanging on the lobby wall (poster, clock, plaque, lamp, doorway) cast one too, and the Wheel of Fate stage shades the room below it. They're flat shapes on purpose, so it still looks like the real thing",
     ] },

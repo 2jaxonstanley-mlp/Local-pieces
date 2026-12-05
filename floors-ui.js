@@ -18,13 +18,13 @@
   const DIAMONDS = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='28'%3E%3Cpath d='M10 0l10 14-10 14L0 14z' fill='%23684039'/%3E%3C/svg%3E\")";
 
   const ST0 = () => ({ best: 0, deaths: 0, coinsTotal: 0, floorsTotal: 0 });
-  let st = { coins: 0, inv: [], stats: ST0() };
+  let st = { coins: 0, inv: [], stats: ST0(), compact: false };
   let hp = 100, hpMax = 100, talking = false, mirrorOn = false;
   let sel = -1, tab = 'std', cur = 'cheez', qty = 1, root = null, open = '';
   const $ = (s, r) => (r || root).querySelector(s);
 
   function load() {
-    try { const j = JSON.parse(localStorage.getItem(KEY) || 'null'); if (j && typeof j.coins === 'number') st = { coins: j.coins, inv: (j.inv || []).filter((i) => ITEMS[i.id]), stats: Object.assign(ST0(), j.stats) }; } catch (e) { /* ignore */ }
+    try { const j = JSON.parse(localStorage.getItem(KEY) || 'null'); if (j && typeof j.coins === 'number') st = { coins: j.coins, inv: (j.inv || []).filter((i) => ITEMS[i.id]), stats: Object.assign(ST0(), j.stats), compact: !!j.compact }; } catch (e) { /* ignore */ }
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* ignore */ } }
   const fmt = (n) => Number(n).toLocaleString('en-US');
@@ -37,7 +37,11 @@
       <div class="fu-top"><button type="button" class="fu-rb" id="fu-cart" aria-label="Shop">${ICON.cart}</button><button type="button" class="fu-rb" id="fu-gear" aria-label="Settings">${ICON.gear}</button></div>
       <div class="fu-hud">
         <div class="fu-hp" id="fu-hp" role="img" aria-label="HP 100 of 100"><div class="fu-hpf"></div><span class="fu-hpt" id="fu-hpt">HP 100/100</span><i class="fu-hpp" id="fu-hpp"></i></div>
-        <div class="fu-bar"><div class="fu-slots" id="fu-slots"></div><button type="button" class="fu-bag" id="fu-bag" aria-label="Bag">${ICON.bag}</button></div>
+        <div class="fu-bcol">
+          <div class="fu-fxp hidden" id="fu-fxp" role="dialog" aria-live="polite"></div>
+          <div class="fu-fx hidden" id="fu-fx" aria-label="Active effects"></div>
+          <div class="fu-bar"><div class="fu-slots" id="fu-slots"></div><button type="button" class="fu-bag" id="fu-bag" aria-label="Bag">${ICON.bag}</button></div>
+        </div>
       </div>
       <div class="fu-timer hidden" id="fu-timer" aria-live="off"></div>
       <div class="fu-toasts" id="fu-toasts" aria-live="polite"></div>
@@ -56,13 +60,43 @@
       if (open || talking || (hooks.busy && hooks.busy())) return;
       if (/^[1-5]$/.test(e.key)) pickSlot(Number(e.key) - 1);
     });
-    slots(); paintHp();
+    document.addEventListener('pointerdown', (e) => { if (fxOpen && !e.target.closest('.fu-ef, .fu-fxp')) closeFx(); });
+    slots(); paintHp(); renderFx();
   }
+
+  /* ---- effects bar: sits above the hotbar. Harmful effects (curses) have a green border. Tap one to read what it does. ---- */
+  const FX = {
+    glassed: {
+      name: 'Glassed!', bad: true, img: 'floors-mirror.png', quote: 'Become lighter and faster, but more fragile. Watch out for bowling balls!',
+      body: 'Moves <em>10%</em> quicker, jumps <em>20%</em> higher and longer, and damage received is <em>50%</em> higher.',
+      stats: [['+20% Jump Height', 'g'], ['+10% Speed', 'g'], ['+50% Damage Received', 'r']],
+    },
+  };
+  let fxOpen = '';
+  const activeFx = () => (mirrorOn ? [{ id: 'glassed', n: 1 }] : []);   // n = how many of that effect are stacked (shown as 2x, 3x...)
+  function closeFx() { fxOpen = ''; const p = $('#fu-fxp'); if (p) p.classList.add('hidden'); }
+  function renderFx() {
+    const box = $('#fu-fx'); if (!box) return;
+    const a = activeFx();
+    if (fxOpen && !a.some((x) => x.id === fxOpen)) closeFx();
+    box.className = 'fu-fx' + (st.compact ? ' sm' : '') + (a.length ? '' : ' hidden');
+    box.innerHTML = a.map(({ id, n }) => { const f = FX[id]; return `<button type="button" class="fu-ef${f.bad ? ' bad' : ''}" data-id="${id}" aria-label="${f.name}${n > 1 ? ' x' + n : ''}"><img src="${f.img}" alt="">${n > 1 ? `<em>${n}x</em>` : ''}${st.compact ? '' : `<span>${f.name}</span>`}</button>`; }).join('');
+    box.querySelectorAll('.fu-ef').forEach((b) => b.addEventListener('click', () => {
+      const id = b.dataset.id, p = $('#fu-fxp');
+      if (fxOpen === id) { closeFx(); return; }
+      fxOpen = id; const f = FX[id], n = (activeFx().find((x) => x.id === id) || {}).n || 1;
+      p.className = 'fu-fxp' + (f.bad ? ' bad' : '');
+      p.innerHTML = `<div class="fx-h"><span class="fx-i"><img src="${f.img}" alt="">${n > 1 ? `<em>${n}x</em>` : ''}</span><div><b>${f.name}</b><i>${f.quote}</i></div></div><p class="fx-d">${f.body}</p><div class="fx-s">${f.stats.map(([t, c]) => `<span class="${c}">${t}</span>`).join('')}</div>`;
+    }));
+  }
+  const setFx = (on) => { mirrorOn = on; renderFx(); };
 
   /* ---- health bar: the top half of the piece you picked rides the end of it ---- */
   function setPiece(kind, url, px, cell, glyph) {
     const el = $('#fu-hpp');
     if (!el) return;
+    const mid = document.getElementById('fl-mid');
+    if (mid) { mid.style.cssText = url ? `background-image:url(${url});background-size:1200% 100%;background-position:${cell / 11 * 100}% 50%;${px ? 'image-rendering:pixelated;' : ''}` : ''; mid.textContent = url ? '' : glyph + '︎'; }
     el.style.cssText = url ? `background-image:url(${url});background-size:1200% 200%;background-position:${cell / 11 * 100}% 0%;${px ? 'image-rendering:pixelated;' : ''}` : '';
     el.textContent = url ? '' : glyph + '︎';
   }
@@ -129,7 +163,7 @@
       heal(5); toast(0, '+5 HP');
     } else if (id === 'mirror') {
       if (mirrorOn) { toast(0, 'You already are the mirror'); return true; }
-      mirrorOn = true; toast(0, 'You became the mirror');
+      setFx(true); toast(0, 'You became the mirror');
     }
     const it = st.inv[sel]; it.n -= 1;
     if (it.n <= 0) { st.inv.splice(sel, 1); sel = -1; }
@@ -197,19 +231,20 @@
   function renderSet() {
     const el = $('#fu-set');
     el.innerHTML = `<div class="fu-panel fu-small"><div class="fu-head"><div class="fu-title l">Settings</div></div>
-      <div class="fu-setl"><button type="button" class="fu-buy" data-a="piece">Change piece</button><button type="button" class="fu-buy" data-a="menu">Back to main menu</button></div>${closeBtn}</div>`;
+      <div class="fu-setl"><button type="button" class="fu-buy" data-a="piece">Change piece</button><button type="button" class="fu-buy" data-a="compact">Compact effects: ${st.compact ? 'On' : 'Off'}</button><button type="button" class="fu-buy" data-a="menu">Back to main menu</button></div>${closeBtn}</div>`;
     wireClose(el);
-    el.querySelectorAll('[data-a]').forEach((b) => b.addEventListener('click', () => { show(''); if (hooks_ && hooks_[b.dataset.a]) hooks_[b.dataset.a](); }));
+    $('[data-a=compact]', el).addEventListener('click', () => { st.compact = !st.compact; save(); renderFx(); renderSet(); });
+    el.querySelectorAll('[data-a]:not([data-a=compact])').forEach((b) => b.addEventListener('click', () => { show(''); if (hooks_ && hooks_[b.dataset.a]) hooks_[b.dataset.a](); }));
   }
   let hooks_ = null;
 
   LP.floorsUI = {
     mount: (pg, hooks) => { hooks_ = hooks; mount(pg, hooks); },
     setPiece, equipped, blocked: () => !!open || talking,
-    damage, heal, regen, resetHp, use, mirror: () => mirrorOn, clearFx: () => { mirrorOn = false; }, hp: () => hp, toast, addCoins, flash, setTimer, talk, say, stat, stats: () => Object.assign({}, st.stats), coins: () => st.coins,
+    damage, heal, regen, resetHp, use, mirror: () => mirrorOn, clearFx: () => setFx(false), hp: () => hp, toast, addCoins, flash, setTimer, talk, say, stat, stats: () => Object.assign({}, st.stats), coins: () => st.coins,
     closeAll: () => { show(''); $('#fu-talk').classList.add('hidden'); talking = false; },
     give: (n) => { st.coins += n; save(); if (open === 'shop') renderShop(); return st.coins; },
-    reset: () => { show(''); $('#fu-talk').classList.add('hidden'); talking = false; sel = -1; mirrorOn = false; slots(); resetHp(); setTimer(null); },
+    reset: () => { show(''); $('#fu-talk').classList.add('hidden'); talking = false; sel = -1; setFx(false); slots(); resetHp(); setTimer(null); },
     state: () => ({ coins: st.coins, inv: st.inv.slice(), sel }),
   };
 })();

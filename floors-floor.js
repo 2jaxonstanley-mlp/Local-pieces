@@ -2,7 +2,8 @@
 (() => {
   'use strict';
   const LP = (window.LP = window.LP || {});
-  const PW = 9, PL = 13;                       // plate: 9 wide, 13 long
+  const PW = 9, PL = 13;                       // plate: 9 wide, 13 long; the elevator you arrive in sticks out of the south end (x 3 to 5, y 13 to 16)
+  let t0 = 0;
   const MR = { x: 4, y: 0 };
   const COINS = 5, COIN_VALUE = 2, MR_COINS = 5;
   const POKE_DAMAGE = 5, FLASH_DAMAGE = 15, POKE_REACH = 2.7;
@@ -10,10 +11,11 @@
   const stars = [];
   for (let i = 0; i < 320; i++) { const n = (a) => { const v = Math.sin(i * a) * 43758.5453; return v - Math.floor(v); }; stars.push([n(12.9) * 40 - 15, n(78.2) * 45 - 16, .025 + n(3.7) * .05, n(9.1) * 6.28, .3 + n(5.3) * .7]); }
   const onPlate = (x, y) => x >= 0 && x < PW && y >= 0 && y < PL;
+  const inElev = (x, y) => x >= 3 && x <= 5 && y >= PL && y <= PL + 3;
   const UI = () => LP.floorsUI, G = () => LP.floorsGame, C = () => LP.floorsCore;
 
   function reset() {
-    talked = false; angry = false; said = []; shake = -1e9; parts = []; coins = [];
+    talked = false; angry = false; said = []; shake = -1e9; parts = []; coins = []; t0 = performance.now();
     spawnCoins(COINS, [4, PL - 1]);
   }
   /* drops n coins on random free plate tiles (not Mr, not another coin, not the tile you stand on) */
@@ -33,7 +35,11 @@
   }
 
   /* one step into the void is allowed so you can fall off the edge */
-  const walkable = (x, y) => x >= -1 && x <= PW && y >= -1 && y <= PL && !(x === MR.x && y === MR.y);
+  const walkable = (x, y) => {
+    if (inElev(x, y)) return true;
+    if (y === PL - 1 && x >= 3 && x <= 5 && performance.now() - t0 < 1300) return false;   // the doors are still opening
+    return x >= -1 && x <= PW && y >= -1 && y <= PL && !(x === MR.x && y === MR.y) && !(y === PL && x >= 2 && x <= 6);
+  };
 
   function onStep(x, y) {
     if (!onPlate(x, y)) return;   // stepping off is allowed: the core drops you unless you jump back first
@@ -77,9 +83,11 @@
     const y0 = Math.max(0, Math.floor(top)), y1 = Math.min(PL - 1, Math.ceil(top + VIEW));
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { ctx.fillStyle = (x + y) % 2 ? '#8b8e93' : '#7e8187'; R(x, y, 1, 1); }
     ctx.strokeStyle = '#4c4f54'; ctx.lineWidth = Math.max(2, T * .06); ctx.strokeRect(sx(0), sy(0), PW * T, PL * T);
-    ctx.fillStyle = 'rgba(0,0,0,.4)'; R(0, PL, PW, .14);
+    ctx.fillStyle = 'rgba(0,0,0,.4)'; R(0, PL, 3, .14); R(6, PL, 3, .14);
     // flat shade along the inside of the plate edge
     ctx.fillStyle = 'rgba(0,0,0,.14)'; R(0, 0, PW, .12); R(0, 0, .12, PL); R(PW - .12, 0, .12, PL);
+    // the elevator you came in: its doors slide open when the floor starts
+    if (LP.floorsElevBox) LP.floorsElevBox(env, 3, PL, 3, 4, 'N', Math.max(0, Math.min(1, (now - t0 - 450) / 800)));
     // coins
     const coin = env.img('floors-coin-spin.png');
     for (const c of coins) {
@@ -107,5 +115,5 @@
     }
   }
 
-  LP.floorsFloor = { name: 'Floor 1', duration: 50, cause: 'fall', spawn: [4, PL - 1], walkable, ground: onPlate, onStep, bump, onTap, draw, reset };
+  LP.floorsFloor = { name: 'Floor 1', duration: 50, cause: 'fall', spawn: [4, PL + 2], walkable, ground: (x, y) => onPlate(x, y) || inElev(x, y), onStep, bump, onTap, draw, reset };
 })();

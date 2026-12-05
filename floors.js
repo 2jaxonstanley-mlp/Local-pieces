@@ -7,11 +7,11 @@
   const p = { x: 7, y: 13, fx: 7, fy: 13, t0: 0, from: null };   // tile position, drawn position, tween
   const cam = { x: 7, y: 13 };                                    // camera centre in tile units
   let held = null, nextRep = 0, bump = 0, bumpDir = null;
-  const STEP = 130, MOVE_CD = 150;             // a step takes 130ms to slide, and you can move again every 0.15s
+  const STEP = 130, MOVE_CD = 200;             // a step takes 130ms to slide, and you can move again every 0.2s
   const JUMP_MS = 400, COYOTE = 100, BUF = 100;  // jump lasts 0.4s; 0.1s of coyote time after walking off an edge; 0.1s of jump buffering
   let air = null, jbuf = 0, voidT = 0;           // air = the jump in progress, jbuf = when jump was last pressed too early, voidT = when you stepped onto thin air
-  const mir = () => !!(LP.floorsUI && LP.floorsUI.mirror && LP.floorsUI.mirror());   // Magic Mirror: 5% quicker moves, 20% longer jumps
-  const moveCd = () => MOVE_CD * (mir() ? .95 : 1);
+  const mir = () => !!(LP.floorsUI && LP.floorsUI.mirror && LP.floorsUI.mirror());   // Glassed! (Magic Mirror): 10% quicker moves, 20% longer jumps
+  const moveCd = () => MOVE_CD * (mir() ? .9 : 1);
   let scene = null;                            // null = the Lobby, otherwise a floor
   const cur = () => scene || LP.floorsLobby;
   let fall = -1, fallDone = null, gone = false;   // falling into the void
@@ -23,10 +23,15 @@
   const NAMES = { p: 'Pawn', n: 'Knight', b: 'Bishop', r: 'Rook', q: 'Queen', k: 'King' };
   const KEYS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0], W: [0, -1], S: [0, 1], A: [-1, 0], D: [1, 0] };
 
+  /* keyboard: several arrow keys held together make a diagonal */
+  const keysDown = new Set();
+  const kk = (k) => (k.length === 1 ? k.toLowerCase() : k);
+  const fromKeys = () => { let x = 0, y = 0; keysDown.forEach((k) => { x += KEYS[k][0]; y += KEYS[k][1]; }); return x || y ? [Math.sign(x), Math.sign(y)] : null; };
+
   const imgs = {};
   const img = (src) => imgs[src] || (imgs[src] = Object.assign(new Image(), { src }));
   LP.floorsImg = img;
-  ['floors-sun.png', 'floors-poster.png', 'floors-pointer.png', 'floors-coin-spin.png', 'floors-clock.png', 'floors-host.png', 'floors-wood.png', 'floors-metal.png', 'floors-logo.png', 'floors-teddy.png', 'floors-wheel.png', 'floors-wheel-pointer.png', 'mr.png'].forEach(img);
+  ['floors-sun.png', 'floors-poster.png', 'floors-pointer.png', 'floors-coin-spin.png', 'floors-clock.png', 'floors-host.png', 'floors-wood.png', 'floors-metal.png', 'floors-logo.png', 'floors-teddy.png', 'floors-wheel.png', 'floors-wheel-pointer.png', 'floors-dpad.png', 'mr.png'].forEach(img);
 
   function build() {
     if (built) return;
@@ -36,12 +41,17 @@
       <button type="button" id="fl-logo" class="fl-logo" aria-label="Floors of Fate (WIP). Back to the main menu"><img src="logo.png" alt=""><i>WIP</i></button>
       <div class="fl-pick hidden" id="fl-pick" role="dialog" aria-label="Pick your piece"></div>
       <div class="fl-pad" aria-hidden="false">
-        <button type="button" data-d="0,-1" class="u" aria-label="Up">&#9650;</button>
-        <button type="button" data-d="-1,0" class="l" aria-label="Left">&#9664;</button>
-        <button type="button" data-d="1,0" class="r" aria-label="Right">&#9654;</button>
-        <button type="button" data-d="0,1" class="d" aria-label="Down">&#9660;</button>
-        <button type="button" class="j" id="fl-jump" aria-label="Jump">Jump</button>
-      </div>`;
+        <img class="fl-art" src="floors-dpad.png" alt=""><i class="fl-mid" id="fl-mid"></i>
+        <button type="button" data-d="-1,-1" class="b ul" aria-label="Up left"></button>
+        <button type="button" data-d="0,-1" class="b u" aria-label="Up"></button>
+        <button type="button" data-d="1,-1" class="b ur" aria-label="Up right"></button>
+        <button type="button" data-d="-1,0" class="b l" aria-label="Left"></button>
+        <button type="button" data-d="1,0" class="b r" aria-label="Right"></button>
+        <button type="button" data-d="-1,1" class="b dl" aria-label="Down left"></button>
+        <button type="button" data-d="0,1" class="b d" aria-label="Down"></button>
+        <button type="button" data-d="1,1" class="b dr" aria-label="Down right"></button>
+      </div>
+      <button type="button" class="fl-jump" id="fl-jump" aria-label="Jump"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3l9 10h-5.500v8h-7v-8H3z"/></svg></button>`;
     if (LP.floorsUI) LP.floorsUI.mount(pg, { piece: () => pickPiece(), menu: () => close(), busy: () => picking });
     if (LP.floorsGame) LP.floorsGame.mount(pg);
     cv = pg.querySelector('#fl-cv');
@@ -67,14 +77,16 @@
     document.addEventListener('keydown', (e) => {
       if (!active() || blocked()) return;
       if (e.key === ' ' || e.code === 'Space') { e.preventDefault(); if (!e.repeat) jump(); return; }
-      const d = KEYS[e.key];
+      const k = kk(e.key), d = KEYS[k];
       if (!d) return;
       e.preventDefault();
-      if (held !== d) { held = d; step(d[0], d[1]); nextRep = performance.now() + 220; }
+      keysDown.add(k);
+      const nd = fromKeys();
+      if (nd && (!held || held[0] !== nd[0] || held[1] !== nd[1])) { held = nd; step(nd[0], nd[1]); nextRep = performance.now() + 220; }
     });
-    document.addEventListener('keyup', (e) => { if (KEYS[e.key] && held === KEYS[e.key]) held = null; });
+    document.addEventListener('keyup', (e) => { const k = kk(e.key); if (KEYS[k]) { keysDown.delete(k); held = fromKeys(); } });
     window.addEventListener('resize', size);
-    window.addEventListener('blur', () => { held = null; });
+    window.addEventListener('blur', () => { held = null; keysDown.clear(); });
   }
 
 
